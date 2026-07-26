@@ -65,9 +65,14 @@ doesn't map cleanly); same filtering rules as any other candidate (step 3).
 
 **Write.** The same write step (Phase 1, step 4) also writes `specs/<slug>/IMPORT.md` `## Source` —
 the `--from` path plus a snapshot of the source content, exactly as read — regardless of the
-all-Clear outcome, since the snapshot is the re-import diff base. Schema and normative row form:
-`${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`. The skill runtime commits it as
-`chore(<slug>): import snapshot`.
+all-Clear outcome, since the snapshot is what a later re-import replaces (its prior value stays in git
+history, the durable inter-import diff — there is no automated diff step). On a re-import (a
+`## Source` already exists for this slug), this write **replaces that section in place** with the new
+snapshot — one of the places discuss overwrites rather than enriches (like the `## Assessment`
+re-write below); `specs/<slug>/IMPORT.md` carries exactly one `## Source`. Schema and normative row form:
+`${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`. Commit it guarded so an unchanged
+re-import is a clean no-op rather than an empty-commit error: `git add specs/<slug>/IMPORT.md && git
+diff --cached --quiet || git commit -m 'chore(<slug>): import snapshot'`.
 
 **Degrade.** If the file doesn't parse as a recognized spec format, treat it as plain prose input —
 walk the six categories against the raw text as usual, and write no IMPORT.md (there is no

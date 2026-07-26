@@ -196,7 +196,11 @@ ask before this commit; declined → report the uncommitted mutation and leave i
 **When `IMPORT.md` exists**, write its `## AC mapping` section at this same exit point — one row per
 source AC, in the pinned cross-builder form (drive's safety gate greps it, so match this exactly):
 `- **AC-<devloop-n> ← <source-ordinal>:** <state>` where `<state>` is `covered`, `narrowed`, or
-`out-of-repo` per the coverage step 2 tracked. Every source AC gets a row, including one withdrawn to
+`out-of-repo` per the coverage step 2 tracked. **On a re-spec** (a `## AC mapping` already exists after
+a re-import), **replace that section in place** — `IMPORT.md` carries exactly one `## AC mapping`;
+appending a second heading leaves the stale prior mapping ahead of it, and drive's 2a `sed -n '/^## AC
+mapping/,/^## /p'` greps from the first heading, silently hiding a narrowed row behind a stale
+`covered` one. Every source AC gets a row, including one withdrawn to
 `## Out of scope` — never a silent drop, that silent drop is exactly the safety gap drive's gate exists
 to catch. Commit it immediately, the same commit-ownership invariant as the ROADMAP row above
 (IMPORT.md is DURABLE — tracked and retained regardless of the process-docs retention policy drive

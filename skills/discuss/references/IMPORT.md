@@ -5,13 +5,15 @@ plus the AC-coverage mapping spec re-authors from it. Two sections, one writer p
 same per-section-single-writer discipline as INTENT.md.
 
 - **Purpose:** import provenance — the source doc's own path + a content snapshot, and how devloop's
-  re-authored ACs cover the source's ACs. The snapshot is the re-import diff base a later re-import
-  compares against to detect upstream drift.
+  re-authored ACs cover the source's ACs. The snapshot is the base a later re-import replaces; its
+  prior value stays in git history (the durable inter-import diff — there is no automated diff step).
 - **Location:** `specs/<slug>/IMPORT.md` · **Durability:** DURABLE (tracked, retained on ship, never
   archived).
 - **Writers:** discuss writes `## Source` for a whole-source `--from` import; the decompose adapter
   writes `## Source` for its slices' subset, for a split. spec writes `## AC mapping`. One writer per
-  (slug, section) — discuss or the adapter writes a given slug's `## Source`, never both.
+  (slug, section) — discuss or the adapter writes a given slug's `## Source`, never both. On a
+  re-import/re-spec each writer **overwrites its own prior section in place** — the file carries
+  exactly one `## Source` and one `## AC mapping`, never an appended duplicate.
 
 ```markdown
 # Import: <feature name>
@@ -29,8 +31,8 @@ same per-section-single-writer discipline as INTENT.md.
 
 **`## Source` fields:** the source reference (a `--from` path, or a decompose seed's source
 reference — a path or an inline-content marker), then the source content snapshotted verbatim (or
-a faithful excerpt for a large source) — this is the byte base a later re-import diffs against to
-detect upstream drift.
+a faithful excerpt for a large source) — this is the byte base a later re-import replaces (its prior
+value in git history is the durable inter-import diff).
 
 **`## AC mapping` row form is NORMATIVE** — drive's safety gate greps this heading and row form
 byte-exact; a drift breaks the gate. One row per source AC:
@@ -50,3 +52,7 @@ example: `- **AC-1 ← AC-2:** narrowed`.
 - [ ] `## AC mapping` present once spec has run: one row per source AC, exact row form, `<state>`
       in-enum.
 - [ ] No source AC silently absent from `## AC mapping` — every source ordinal accounted for.
+- [ ] Exactly one `## Source` and exactly one `## AC mapping` section (a re-import/re-spec replaces in
+      place, never appends). An appended `## AC mapping` duplicate lets drive's 2a `sed` grep the stale
+      prior section; an appended `## Source` duplicate lets spec re-author from the stale first
+      snapshot — both silent-pass a divergence.

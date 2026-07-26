@@ -119,6 +119,24 @@ marker exists — the same condition as above), `rm -f .devloop/<slug>.heal-repl
 feature earns a full heal-escalation budget. That one-shot marker (written by **Heal escalation** below)
 lives under `.devloop/`, so it **survives a resume** but never a fresh run.
 
+**Re-import re-entry (revised source).** If `--from` is set **and** `specs/<slug>/IMPORT.md` already
+exists, this is a re-import of a previously imported slug, not a fresh import: the revised source must
+re-flow through the front door. Invalidate the front-door and downstream markers so entry recomputes to
+discuss and spec re-authors against the new source: `rm -f specs/<slug>/discuss.done
+specs/<slug>/research.done specs/<slug>/spec.done specs/<slug>/plan.done specs/<slug>/implement.done
+.devloop/<slug>.heal-replan` — markers only, never artifacts (`IMPORT.md`/`SPEC.md` stay on disk). The
+two leading markers (`discuss.done research.done`) are invalidated **on top of** the four the global
+re-gate also clears, because a revised source means the front door itself must be re-evaluated, not just
+the downstream contract. The trailing `.devloop/<slug>.heal-replan` resets the heal one-shot (a revised
+source is a changed contract → fresh heal budget, same reason as the global re-gate). discuss then
+re-runs at step 0a with the `--from <path>` already threaded (Inputs, above), Reads the revised source,
+and overwrites `## Source` (its Import mode). A fresh `--from` import (no existing `IMPORT.md`) skips
+this branch. The trigger is **structural, not a content diff**: passing `--from` on an already-imported
+slug always forces this full front-door re-flow regardless of whether the source actually changed — so
+a plain **resume** of an in-flight import must **omit** `--from` (an unchanged re-import is otherwise a
+harmless but wasteful re-run: discuss's guarded snapshot commit no-ops on identical bytes). A re-import
+of an already-*shipped* slug additionally surfaces via the **Revision-cycle disclosure** below.
+
 **Resume entry — skip stages already completed.** drive is resumable by re-invocation: a run cut short
 (context limit, Ctrl-C, crash) is continued by running `/devloop:drive <feature>` again. Each stage drops a
 write-once `specs/<slug>/<stage>.done` marker (via the same helper) as its gate clears. Compute

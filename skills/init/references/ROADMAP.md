@@ -12,9 +12,10 @@
 ```
 
 **Writer discipline:** the **file** is created only by `init` (single file-creator); **rows** are
-minted and updated by `spec`, and each row's `status` is flipped by `ship`. Allowed `status` values:
-`active` (minted by spec) → `shipped` (flipped by ship). `planned` is deliberately absent until
-feature imports land.
+minted and updated by `spec`, and each row's `status` is flipped by `spec` and `ship`. Allowed
+`status` values: `planned` → `active` → `shipped`. A `planned` row is seeded when a feature is
+decomposed or imported into sub-slices not yet driven. `spec` flips `planned` → `active` on the
+first drive of that slug; `ship` flips `active` → `shipped`.
 
 **Definition of Done:**
 - [ ] One row per known feature; `depends` entries reference real slugs.

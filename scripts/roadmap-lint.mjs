@@ -7,7 +7,7 @@
 //   1. table parses with exactly the six schema columns (slug|status|goal|risk|depends|Boundary),
 //   2. slug uniqueness,
 //   3. every `depends` entry ([] or [a, b]) resolves to an existing slug in the table,
-//   4. status in {active, shipped},
+//   4. status in {active, planned, shipped},
 //   5. Boundary cell non-empty per row.
 // A header-only table (no data rows) PASSES — the greenfield scaffold state minted by init.
 //
@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const HEADER = ['slug', 'status', 'goal', 'risk', 'depends', 'Boundary'];
-const STATUSES = ['active', 'shipped'];
+const STATUSES = ['active', 'planned', 'shipped'];
 
 // Parse a markdown table row `| a | b | c |` into trimmed cells (leading/trailing pipe dropped).
 function cells(line) {
@@ -91,7 +91,7 @@ export function lint(roadmapPath) {
       if (!allSlugs.has(dep)) violations.push(`ROADMAP.md: row '${label}' depends on unknown slug '${dep}'`);
     }
 
-    // Rule 4: status in {active, shipped}.
+    // Rule 4: status in {active, planned, shipped}.
     if (!STATUSES.includes(status)) {
       violations.push(`ROADMAP.md: row '${label}' status '${status}' not in {${STATUSES.join(', ')}}`);
     }

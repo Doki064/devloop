@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Dogfood for roadmap-lint.mjs — assert-based, no framework. Every case isolated in its own
 // os.tmpdir() dir so it NEVER touches the real repo. One FAIL fixture per byte-checkable rule
-// (1-5, docs/ARTIFACTS.md:51-66 schema), plus the header-only and populated-valid PASS states and
+// (1-5, skills/init/references/ROADMAP.md schema), plus the header-only and populated-valid PASS states and
 // the missing-file / usage-error / exit-code edges (mirrors intent-lint.test.mjs conventions).
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -74,6 +74,19 @@ check('populated, valid table (dep resolves, unique slugs, valid status, non-emp
   }
 });
 
+check('planned row (dep resolves, non-empty Boundary) -> PASS', () => {
+  const work = mkwork();
+  try {
+    const p = writeRoadmap(
+      work,
+      `# Roadmap\n\n${HEADER}\n${SEP}\n| auth | active | token-based login | med | [] | auth only; no RBAC |\n| billing | planned | payment processing | high | [auth] | billing only; no invoicing |\n`
+    );
+    assert.deepStrictEqual(lint(p), []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
 // ---- Rule 1: header must be exactly the six schema columns ----
 
 check('rule 1: header missing a column (Boundary dropped) -> violation', () => {
@@ -134,7 +147,7 @@ check('rule 3: depends references unknown slug -> violation', () => {
   }
 });
 
-// ---- Rule 4: status in {active, shipped} ----
+// ---- Rule 4: status in {active, planned, shipped} ----
 
 check('rule 4: invalid status -> violation', () => {
   const work = mkwork();

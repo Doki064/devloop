@@ -39,7 +39,14 @@ only what informs this feature, never the whole project:
 - `CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
 - `ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
   **depends[]** (upstream features whose SPECs constrain this one). Row exists → treat these as
-  given, ask the user only to fill what the roadmap leaves open. Row absent → **mint** it per
+  given, ask the user only to fill what the roadmap leaves open. If the row's `status` is `planned`
+  (the first drive of a slice earlier carved out by decomposition or import), this is the
+  **planned→active** transition: Edit only the `status` cell to `active` (Read the file, Edit only
+  the cell — never regenerate the table, mirroring ship's flip in `skills/ship/SKILL.md:78-79`),
+  preserving `goal`/`risk`/`depends`/`Boundary` as-is — never re-mint (a re-mint would duplicate the
+  slug; roadmap-lint rejects that). If `status` is already `active` or `shipped`, leave it
+  unchanged — the flip is conditional on `planned` only, so a re-driven `shipped` row (a revision
+  cycle) is never reset. Row absent → **mint** it per
   `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`: `slug` from this feature, `status=active`,
   `goal` = the SPEC Goal one-liner (Process step 1 — so the row is written and committed in Output,
   after the Goal is established, not during input gathering), `risk` = author judgment (low/med/high), `depends`

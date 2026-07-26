@@ -26,7 +26,7 @@ from the seeded source.
   Each derived slice gets its own `<slug>`.
 - **The decomposition handoff** — the feature-spec source, arriving either as a path or as inline
   content in the invocation; step 1 resolves it.
-- `ROADMAP.md` — **required** (this skill mints rows into it). Absent → the repo is not
+- `.devloop/ROADMAP.md` — **required** (this skill mints rows into it). Absent → the repo is not
   devloop-initialized: **stop and report "run `/devloop:init` first"**. This is a leaf skill; it must
   never create the `init`-owned file (init is the sole ROADMAP file-creator).
 
@@ -50,8 +50,9 @@ to one repo may merge into one slice. A source with no meaningful decomposition 
 slice — that is allowed, and is functionally the same end-state as a `--from` import.
 
 For each candidate slice:
-- Derive a slug (lowercase, hyphens — discuss's slugify shape).
-- Read `ROADMAP.md`'s existing slugs **and `Glob` the existing `specs/*/` directories** — flag any
+- Derive a slug (lowercase, hyphens — discuss's slugify shape) — never `active` or `heal-active`
+  (reserved machine-state slugs); a collision suffixes `-feature`.
+- Read `.devloop/ROADMAP.md`'s existing slugs **and `Glob` the existing `specs/*/` directories** — flag any
   collision: sibling-vs-sibling, against a pre-existing row, or against an on-disk feature dir. A
   discussed-but-unspecced feature has `specs/<slug>/` but no row yet (spec mints the row), so a
   row-only scan would seed a foreign `## Source` into a live feature — and a wholesale `Write` there
@@ -96,13 +97,13 @@ Per row, per the schema in `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP
 Row form is EXACTLY the six-column schema:
 `| <slug> | planned | <goal> | <risk> | [<dep>, ...] | <boundary> |`
 
-Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md` **once**, with every
+Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md` **once**, with every
 sibling row present (lint rule 3 resolves `depends[]` against every row in the table, so minting
 must be complete first). Exit 0, or fix the printed violation and re-run.
 
 Commit once, scoped to the feature (not per-slug — this is a single batch commit):
 ```
-git add ROADMAP.md && git diff --cached --quiet || git commit -m "chore(<feature>): mint planned ROADMAP rows"
+git add .devloop/ROADMAP.md && git diff --cached --quiet || git commit -m "chore(<feature>): mint planned ROADMAP rows"
 ```
 The guard makes a no-change re-run a no-op instead of an empty-commit error. Rows are committed
 **before** any per-slice seed so an interruption after this step leaves committed rows with a missing

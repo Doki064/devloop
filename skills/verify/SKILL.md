@@ -17,7 +17,8 @@ never enters the judgment; only the verdict returns.
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>`. Parse an optional
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
+   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
    `stage=plan|impl` token from the arguments; **default `impl`**.
 
 2. **Check the precondition.** Confirm `specs/<slug>/PLAN.md` exists (via Glob). If it does not, stop

@@ -16,7 +16,8 @@ hygiene — the detailed edit-by-edit reasoning stays out of this conversation; 
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>`. Parse an optional
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
+   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
    **`heal`** token from the arguments (the driver's self-heal loop passes it after a verify FAIL);
    absent by default → a normal implement.
 

@@ -1,6 +1,6 @@
 ---
 name: init
-description: This skill should be used when the user wants to bootstrap a repo for the devloop pipeline — when they say "init devloop", "bootstrap this repo", "set up devloop here", "initialize the roadmap and constitution", or invoke /devloop:init. Classifies the repo greenfield vs brownfield, scaffolds the project-root durables (ROADMAP.md, CONSTITUTION.md) without ever clobbering an existing file, and commits the scaffold so the pipeline has a clean base commit to build on.
+description: This skill should be used when the user wants to bootstrap a repo for the devloop pipeline — when they say "init devloop", "bootstrap this repo", "set up devloop here", "initialize the roadmap and constitution", or invoke /devloop:init. Classifies the repo greenfield vs brownfield, scaffolds the committed `.devloop/` durables (ROADMAP.md, CONSTITUTION.md) without ever clobbering an existing file, and commits the scaffold so the pipeline has a clean base commit to build on.
 argument-hint: "[auto]"
 allowed-tools:
   - Read
@@ -13,9 +13,9 @@ allowed-tools:
 
 # init — bootstrap the repo for the devloop pipeline
 
-Establish the two project-root durables the rest of the pipeline reads: **ROADMAP.md** (cross-feature
+Establish the two `.devloop/` durables the rest of the pipeline reads: **ROADMAP.md** (cross-feature
 index) and **CONSTITUTION.md** (thin principles). init is **repo-level, run once** — not a per-feature
-pipeline stage, so it writes **no `.done` marker**: the presence of ROADMAP.md / CONSTITUTION.md *is*
+pipeline stage, so it writes **no `.done` marker**: the presence of `.devloop/ROADMAP.md` / `.devloop/CONSTITUTION.md` *is*
 the idempotency signal (drive re-checks it each run, a re-invocation keeps what exists). Every write is
 **never-clobber** — an existing durable is left byte-untouched and reported "kept".
 
@@ -32,33 +32,33 @@ call returns `No such tool available: AskUserQuestion`).
      (`git ls-files` empty) → **greenfield**.
    - **Above the floor, model judgment** with a stated rule: production source present → **brownfield**;
      empty / docs-only scaffold → **greenfield**. **devloop's own artifacts never count as production
-     source** — `specs/`, `.devloop/`, `ROADMAP.md`, `CONSTITUTION.md`, `CLAUDE.md` are excluded from the
+     source** — `specs/`, `.devloop/`, `CLAUDE.md` are excluded from the
      signal (guards the own-outputs-feed-the-signal trap: a re-init of an already-bootstrapped greenfield
      repo must still read greenfield). Uncertain → **brownfield** (the path that assumes less).
 
-2. **Per-artifact existence check — never clobber.** Check `ROADMAP.md` and `CONSTITUTION.md`
-   **independently** (Glob/Read at the project root). Present → leave byte-untouched, mark "kept".
+2. **Per-artifact existence check — never clobber.** Check `.devloop/ROADMAP.md` and `.devloop/CONSTITUTION.md`
+   **independently** (Glob/Read). Present → leave byte-untouched, mark "kept".
    Missing → create in step 3. Asymmetric presence (one exists, one missing) creates **only** the
    missing one. Deliberately **not** `atomic-write --once` — its existing-target silent success would
    hide the keep; an explicit per-file check + report is required.
 
 3. **Write only the missing durables**, each per its contract:
-   - **ROADMAP.md** — header row + separator row only, no data rows (a valid state; the lint passes
+   - **`.devloop/ROADMAP.md`** — header row + separator row only, no data rows (a valid state; the lint passes
      it). Format: `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`. spec (or a scaffolding
      adapter) mints the first row.
-   - **CONSTITUTION.md** — thin and forward-looking, per
+   - **`.devloop/CONSTITUTION.md`** — thin and forward-looking, per
      `${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONSTITUTION.md`. **Hybrid-by-mode:** interactive →
      propose a default principle set (AskUserQuestion) and write what the user confirms/edits;
      autonomous → write the minimal default (the single TDD principle, *"All behavior lands via a
      failing test first"* — already enforced by the TDD hook, so it gates nothing new) and notify.
-   - **`.gitignore`** — ensure it carries `specs/**/*.done` and `.devloop/` (append only the missing
+   - **`.gitignore`** — ensure it carries `.devloop/state/` and `.devloop/archive/` (append only the missing
      lines; create the file if absent — appending is additive, not a clobber). The pipeline's
      machine-local state must never enter git history: drive's artifact-commit scoping and doctor's
      committed-marker git-hygiene finding both assume these entries exist.
    - **Existing CLAUDE.md / docs are never touched** — the same never-clobber posture, no parallel rule.
 
 4. **Self-check — before the commit.** Run the roadmap lint (the fresh scaffold passes):
-   `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md`. A violation in a file init
+   `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md`. A violation in a file init
    **created** is init's own bug — fix the created file and re-run to exit 0. A violation in a
    **kept** file is a pre-existing issue: **report it, never edit the kept file** (never-clobber
    outranks the lint), and continue — init does not fail on it.
@@ -79,7 +79,7 @@ call returns `No such tool available: AskUserQuestion`).
 
 State the next step: `/devloop:drive <feature-name>` (the driver auto-runs init when a repo is
 un-bootstrapped, so a standalone init is optional). **Brownfield** additionally hints
-`/devloop:learn` to enrich `CONSTITUTION.md` and generate the `docs/learn` reference docs from the
+`/devloop:learn` to enrich `.devloop/CONSTITUTION.md` and generate the `docs/learn` reference docs from the
 existing repo (drive auto-runs it on the next `drive` anyway, so this is optional too), and ALWAYS
 includes this adopt pointer in the report — init never detects framework markers itself, so the
 condition is phrased to the user, not evaluated by init: "If this repo carries specs from a prior

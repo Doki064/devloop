@@ -1,7 +1,7 @@
 # CONSTITUTION.md — artifact contract
 
 - **Purpose:** the project's thin, non-negotiable principles every stage respects.
-- **Location:** project root · **Durability:** DURABLE.
+- **Location:** `.devloop/CONSTITUTION.md` · **Durability:** DURABLE.
 
 ```markdown
 # Constitution

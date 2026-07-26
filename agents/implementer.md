@@ -35,8 +35,8 @@ Read only what informs this feature — never the whole project:
   carries the test command and language/deps.
 - `specs/<slug>/SPEC.md` — read the `AC-N` criteria each task `covers=`, so you build what the
   contract actually requires (not what the task title loosely implies).
-- `CONSTITUTION.md` (if present) — the project's non-negotiable principles to honor while coding.
-- `ROADMAP.md` (if present) → this feature's `depends[]`, and the `SPEC.md` of each dependency named
+- `.devloop/CONSTITUTION.md` (if present) — the project's non-negotiable principles to honor while coding.
+- `.devloop/ROADMAP.md` (if present) → this feature's `depends[]`, and the `SPEC.md` of each dependency named
   there — upstream contracts the code must integrate against, not re-derive or duplicate.
 - `docs/learn/*.md` (if present) — the LEARN reference docs (repo map, conventions, test shape), read
   BEFORE exploring raw source; they are stamped hints, not contract — verify any load-bearing claim
@@ -94,7 +94,7 @@ Write the **minimum** code that makes the test/task pass — nothing speculative
 
 ## Heal mode (driver self-heal loop)
 
-**Normal (non-heal) invocation:** first clear any stale marker — `rm -f .devloop/heal-active` — so a
+**Normal (non-heal) invocation:** first clear any stale marker — `rm -f .devloop/state/heal-active` — so a
 crashed prior heal never leaves the readonly guard armed for this run. Then work the tasks as above.
 
 **`heal` invocation** (the driver looped back after a verify FAIL — all PLAN tasks are already

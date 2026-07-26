@@ -62,9 +62,10 @@ function initGit(dir) {
   execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: dir });
 }
 
+// Markers live under the gitignored machine-state home, NOT alongside the committed feature docs.
 function touchMarker(dir, slug, name) {
-  const p = join(dir, 'specs', slug, name);
-  fs.mkdirSync(join(dir, 'specs', slug), { recursive: true });
+  const p = join(dir, '.devloop', 'state', slug, name);
+  fs.mkdirSync(join(dir, '.devloop', 'state', slug), { recursive: true });
   fs.writeFileSync(p, '');
   return p;
 }
@@ -132,7 +133,7 @@ check('2. SPEC.md missing -> all three markers stale, --fix deletes all, verdict
     const scan = doctorScan('foo', { cwd: work });
     assert.deepStrictEqual(
       scan.staleMarkers,
-      ['specs/foo/implement.done', 'specs/foo/plan.done', 'specs/foo/spec.done'].sort()
+      ['.devloop/state/foo/implement.done', '.devloop/state/foo/plan.done', '.devloop/state/foo/spec.done'].sort()
     );
     assert.strictEqual(scan.verdict, 'BLOCK'); // unresolved (no fix)
 
@@ -157,9 +158,9 @@ check('3. PLAN.md missing -> plan+implement.done stale (not spec.done)', () => {
     const scan = doctorScan('foo', { cwd: work });
     assert.deepStrictEqual(
       scan.staleMarkers,
-      ['specs/foo/implement.done', 'specs/foo/plan.done'].sort()
+      ['.devloop/state/foo/implement.done', '.devloop/state/foo/plan.done'].sort()
     );
-    assert.ok(!scan.staleMarkers.includes('specs/foo/spec.done'));
+    assert.ok(!scan.staleMarkers.includes('.devloop/state/foo/spec.done'));
 
     const fixed = doctorScan('foo', { cwd: work, fix: true });
     assert.deepStrictEqual(fixed.staleMarkers, []);
@@ -178,7 +179,7 @@ check('4. stale marker without --fix -> BLOCK, marker untouched', () => {
     // SPEC.md absent -> spec.done stale
     const scan = doctorScan('foo', { cwd: work, fix: false });
     assert.strictEqual(scan.verdict, 'BLOCK');
-    assert.ok(scan.staleMarkers.includes('specs/foo/spec.done'));
+    assert.ok(scan.staleMarkers.includes('.devloop/state/foo/spec.done'));
     assert.strictEqual(fs.existsSync(s), true);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -200,18 +201,18 @@ check('5. non-monotonic but artifact-consistent -> CLEAN, staleMarkers empty', (
   }
 });
 
-// 6. Stale pointer: .devloop/active -> "ghost-slug" whose specs/ghost-slug/ absent.
-check('6. stale .devloop/active pointer -> stalePointer true, --fix clears it', () => {
+// 6. Stale pointer: .devloop/state/active -> "ghost-slug" whose specs/ghost-slug/ absent.
+check('6. stale .devloop/state/active pointer -> stalePointer true, --fix clears it', () => {
   const work = mkwork();
   try {
-    fs.mkdirSync(join(work, '.devloop'), { recursive: true });
-    fs.writeFileSync(join(work, '.devloop', 'active'), 'ghost-slug');
+    fs.mkdirSync(join(work, '.devloop', 'state'), { recursive: true });
+    fs.writeFileSync(join(work, '.devloop', 'state', 'active'), 'ghost-slug');
     const scan = doctorScan('foo', { cwd: work });
     assert.strictEqual(scan.stalePointer, true);
 
     const fixed = doctorScan('foo', { cwd: work, fix: true });
     assert.strictEqual(fixed.stalePointer, false);
-    assert.strictEqual(fs.existsSync(join(work, '.devloop', 'active')), false);
+    assert.strictEqual(fs.existsSync(join(work, '.devloop', 'state', 'active')), false);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -235,8 +236,9 @@ check('7. dirty tree -> BLOCK, --fix never touches uncommitted change', () => {
   }
 });
 
-// 8. Committed markers: git-add + commit a specs/<slug>/spec.done.
-check('8. committed markers -> attended WARN (not forced BLOCK), auto BLOCK', () => {
+// 8. Committed state: git-add + commit a .devloop/state/<slug>/spec.done (force-added past the ignore
+//    in a real repo). The attended-ISSUES / auto-BLOCK split is existing behavior and must survive.
+check('8. committed state marker -> attended ISSUES (not forced BLOCK), auto BLOCK', () => {
   const work = mkwork();
   try {
     initGit(work);
@@ -247,11 +249,11 @@ check('8. committed markers -> attended WARN (not forced BLOCK), auto BLOCK', ()
     execFileSync('git', ['commit', '-q', '-m', 'add marker'], { cwd: work });
 
     const attended = doctorScan('foo', { cwd: work, mode: 'attended' });
-    assert.ok(attended.committedMarkers.length > 0);
+    assert.deepStrictEqual(attended.committedMarkers, ['.devloop/state/foo/spec.done']);
     assert.strictEqual(attended.verdict, 'ISSUES');
 
     const auto = doctorScan('foo', { cwd: work, mode: 'auto' });
-    assert.ok(auto.committedMarkers.length > 0);
+    assert.deepStrictEqual(auto.committedMarkers, ['.devloop/state/foo/spec.done']);
     assert.strictEqual(auto.verdict, 'BLOCK');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -275,7 +277,7 @@ check('9. fresh dir, no markers -> CLEAN', () => {
 
 // 10. REGRESSION: mid-pipeline resume in a git repo — devloop's own untracked artifacts + markers must
 //     NOT count as the user's dirty tree (else doctor BLOCKs every resume). Case 7 proves a real user
-//     untracked file DOES still count, so this only suppresses devloop's own specs/ + .devloop/ noise.
+//     untracked file DOES still count, so this only suppresses devloop's own specs/ + .devloop/state/ noise.
 check('10. untracked specs/ artifacts + .done markers -> NOT dirty, CLEAN', () => {
   const work = mkwork();
   try {
@@ -284,8 +286,8 @@ check('10. untracked specs/ artifacts + .done markers -> NOT dirty, CLEAN', () =
     touchArtifact(work, 'foo', 'PLAN.md');
     touchMarker(work, 'foo', 'spec.done'); // untracked resume markers
     touchMarker(work, 'foo', 'plan.done');
-    fs.mkdirSync(join(work, '.devloop'), { recursive: true });
-    fs.writeFileSync(join(work, '.devloop', 'active'), 'foo'); // machine state (foo exists -> not stale)
+    fs.mkdirSync(join(work, '.devloop', 'state'), { recursive: true });
+    fs.writeFileSync(join(work, '.devloop', 'state', 'active'), 'foo'); // machine state (foo exists -> not stale)
     const scan = doctorScan('foo', { cwd: work, mode: 'auto' });
     assert.strictEqual(scan.dirtyTree, false); // the regression: was true before the machine-noise filter
     assert.deepStrictEqual(scan.staleMarkers, []);
@@ -307,7 +309,7 @@ check('11. committed stale marker -> --fix leaves it, verdict BLOCK', () => {
     execFileSync('git', ['commit', '-q', '-m', 'commit stale marker'], { cwd: work });
     const fixed = doctorScan('foo', { cwd: work, fix: true, mode: 'attended' });
     assert.strictEqual(fs.existsSync(s), true); // NOT deleted
-    assert.ok(fixed.staleMarkers.includes('specs/foo/spec.done')); // still surfaced
+    assert.ok(fixed.staleMarkers.includes('.devloop/state/foo/spec.done')); // still surfaced
     assert.deepStrictEqual(fixed.fixed, []); // nothing removed
     assert.strictEqual(fixed.verdict, 'BLOCK'); // unresolved stale keeps it blocking
   } finally {
@@ -333,7 +335,7 @@ check('12. --fix during dirty tree -> orphan marker preserved, verdict BLOCK', (
     assert.strictEqual(scan.verdict, 'BLOCK');
     assert.strictEqual(fs.existsSync(orphan), true); // NOT deleted (deferred to a clean-tree run)
     assert.deepStrictEqual(scan.fixed, []);
-    assert.ok(scan.staleMarkers.includes('specs/foo/spec.done')); // still surfaced
+    assert.ok(scan.staleMarkers.includes('.devloop/state/foo/spec.done')); // still surfaced
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -409,7 +411,7 @@ check('16. research.done present, INTENT.md absent -> verdict CLEAN (front-end m
   }
 });
 
-// 17. Committed discuss.done pins that the existing specs/**/*.done git glob already catches front-end
+// 17. Committed discuss.done pins that the `.devloop/state` git pathspec already catches front-end
 //     markers like any other committed marker (existing suite stays green byte-identically alongside).
 check('17. committed discuss.done -> surfaces as a committed marker like any other, verdict ISSUES', () => {
   const work = mkwork();
@@ -419,7 +421,7 @@ check('17. committed discuss.done -> surfaces as a committed marker like any oth
     execFileSync('git', ['add', '-A'], { cwd: work });
     execFileSync('git', ['commit', '-q', '-m', 'add discuss.done'], { cwd: work });
     const scan = doctorScan('foo', { cwd: work, mode: 'attended' });
-    assert.ok(scan.committedMarkers.includes('specs/foo/discuss.done'));
+    assert.ok(scan.committedMarkers.includes('.devloop/state/foo/discuss.done'));
     assert.strictEqual(scan.verdict, 'ISSUES');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -527,7 +529,89 @@ check('21. CLI: --mode absent -> defaults to attended (ISSUES, not BLOCK)', () =
     assert.strictEqual(r.status, 0, `expected exit 0, got ${r.status}\n${r.stderr}`);
     const out = JSON.parse(r.stdout);
     assert.strictEqual(out.verdict, 'ISSUES');
-    assert.ok(out.committedMarkers.includes('specs/foo/spec.done'), `expected the committed marker, got:\n${r.stdout}`);
+    assert.ok(out.committedMarkers.includes('.devloop/state/foo/spec.done'), `expected the committed marker, got:\n${r.stdout}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 22. THE namespace guard: `.devloop/` is NOT machine noise wholesale — the two committed-shape
+//     durables live there, so an untracked one is a real uncommitted file and MUST read dirty. A build
+//     that kept the old wholesale `.devloop/` prefix passes every case above and fails only here.
+//     (Also pins the `--untracked-files=all` companion: with plain porcelain both files collapse to a
+//     single unclassifiable `?? .devloop/` line.)
+for (const durable of ['ROADMAP.md', 'CONSTITUTION.md']) {
+  check(`22. untracked .devloop/${durable} -> dirty tree, BLOCK`, () => {
+    const work = mkwork();
+    try {
+      initGit(work);
+      fs.mkdirSync(join(work, '.devloop'), { recursive: true });
+      fs.writeFileSync(join(work, '.devloop', durable), '# durable\n');
+      const scan = doctorScan('foo', { cwd: work, mode: 'auto' });
+      assert.strictEqual(scan.dirtyTree, true);
+      assert.strictEqual(scan.verdict, 'BLOCK');
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  });
+}
+
+// 23. The other half of the re-key: untracked machine state under state/ and archive/ IS noise, even
+//     for names doctor never writes itself (any file under those two roots).
+check('23. untracked .devloop/state/* + .devloop/archive/* -> NOT dirty, CLEAN', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    fs.mkdirSync(join(work, '.devloop', 'state'), { recursive: true });
+    fs.writeFileSync(join(work, '.devloop', 'state', 'whatever'), '');
+    fs.mkdirSync(join(work, '.devloop', 'archive', 'x', 'y'), { recursive: true });
+    fs.writeFileSync(join(work, '.devloop', 'archive', 'x', 'y', 'SPEC.md'), '# archived');
+    const scan = doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.strictEqual(scan.dirtyTree, false);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 24. The committed-state pathspec is scoped to `.devloop/state` ONLY: the two durables are SUPPOSED
+//     to be tracked. A build that greps all of `.devloop/` for tracked files fails here.
+check('24. tracked .devloop/ROADMAP.md + CONSTITUTION.md -> no committed-state finding, CLEAN', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    fs.mkdirSync(join(work, '.devloop'), { recursive: true });
+    fs.writeFileSync(join(work, '.devloop', 'ROADMAP.md'), '# roadmap\n');
+    fs.writeFileSync(join(work, '.devloop', 'CONSTITUTION.md'), '# principles\n');
+    execFileSync('git', ['add', '-A'], { cwd: work });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: bootstrap durables'], { cwd: work });
+    const scan = doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.deepStrictEqual(scan.committedMarkers, []);
+    assert.strictEqual(scan.dirtyTree, false);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 25. THE pre-spec-resume guard: a live pointer whose slug has ONLY the marker home. Under the
+//     namespace layout the first marker write creates `.devloop/state/<slug>/` while `specs/<slug>/`
+//     appears only once spec writes SPEC.md — so a liveness test that asks about `specs/` alone calls
+//     this LIVE pointer stale and `--fix` deletes what drive just wrote. Check 6 keeps the true case
+//     (a ghost slug with NEITHER home) honest.
+check('25. active pointer w/ only .devloop/state/<slug>/ markers (pre-spec resume) -> NOT stale, CLEAN', () => {
+  const work = mkwork();
+  try {
+    touchMarker(work, 'foo', 'discuss.done'); // marker home exists; specs/foo/ deliberately absent
+    fs.writeFileSync(join(work, '.devloop', 'state', 'active'), 'foo');
+    const scan = doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.strictEqual(scan.stalePointer, false);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+
+    const fixed = doctorScan('foo', { cwd: work, fix: true, mode: 'auto' });
+    assert.strictEqual(fs.existsSync(join(work, '.devloop', 'state', 'active')), true); // pointer survives --fix
+    assert.deepStrictEqual(fixed.fixed, []);
+    assert.strictEqual(fixed.verdict, 'CLEAN');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

@@ -26,8 +26,8 @@ work from. You receive a feature `<slug>` and an optional **`replan`** token.
 
 Read only what informs this feature — never the whole project:
 - `specs/<slug>/SPEC.md` — the contract. Its `AC-N` criteria are what every task must trace to.
-- `CONSTITUTION.md` (if present) — the project's non-negotiable principles.
-- `ROADMAP.md` (if present) — this feature's `Boundary` (scope edge) and `depends[]`.
+- `.devloop/CONSTITUTION.md` (if present) — the project's non-negotiable principles.
+- `.devloop/ROADMAP.md` (if present) — this feature's `Boundary` (scope edge) and `depends[]`.
 - The `SPEC.md` of each feature named in `depends[]` — upstream contracts that constrain this plan.
 - `specs/<slug>/REVIEW.md` — **re-plan mode** (the `replan` token), **when present**. The plan-review
   findings you must address; a re-gate re-plan may instead carry a discovery in the invocation with no
@@ -76,7 +76,7 @@ Apply these disciplines while planning:
 - **Test command (cross-feature memory).** The Technical context `Test command` must run the
   project's FULL test suite, never a feature-scoped filter (a single file, `-k`/`--grep`) — the full
   suite is the pipeline's durable cross-feature memory, not just this feature's.
-- **Constitution check.** Evaluate the plan against `CONSTITUTION.md` principles and record a one-line
+- **Constitution check.** Evaluate the plan against `.devloop/CONSTITUTION.md` principles and record a one-line
   rationale per relevant principle. **Revise the plan until the check is PASS** — the PLAN DoD requires
   PASS. If a principle genuinely cannot be honored, stop and report rather than writing a FAIL plan.
 - **Simplicity (fill Complexity tracking honestly).** Plan the *minimum* work that satisfies the SPEC

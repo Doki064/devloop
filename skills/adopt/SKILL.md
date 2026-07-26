@@ -25,14 +25,14 @@ which point spec flips its row `planned` → `active` and re-authors from the se
 - No argument — `adopt` autodetects the marker and enumerates candidates itself; there is nothing for
   the invoker to supply (hence the empty argument-hint). Mode is not arg-selected: like `decompose`, the
   headless degrade keys on `AskUserQuestion` availability, not on an `auto` token.
-- `ROADMAP.md` — **required** (this skill mints rows into it). Absent → the repo is not
+- `.devloop/ROADMAP.md` — **required** (this skill mints rows into it). Absent → the repo is not
   devloop-initialized: **stop and report "run `/devloop:init` first"**. This is a leaf skill; it must
   never create the `init`-owned file (init is the sole ROADMAP file-creator).
 
 ## Step 1 — detect
 
 `Glob` for `.specify/` at repo root. Absent → report "no supported prior-framework marker found" and
-stop (a false negative costs nothing). `ROADMAP.md` absent → stop per Inputs above.
+stop (a false negative costs nothing). `.devloop/ROADMAP.md` absent → stop per Inputs above.
 
 ## Step 2 — enumerate
 
@@ -42,7 +42,7 @@ zero-padded ≥3-digit sequential feature dirs).
 **Own-outputs guard (case-independent — do NOT rely on `spec.md` vs `SPEC.md` case; they are the
 same file on a case-insensitive filesystem).** Exclude any candidate dir that already contains a
 devloop artifact whose name doesn't collide case-insensitively with a Spec Kit file: `IMPORT.md`,
-`INTENT.md`, `ASSUMPTIONS.md`, or a `*.done` marker. A genuine Spec Kit dir never carries these; a
+`INTENT.md`, or `ASSUMPTIONS.md`. A genuine Spec Kit dir never carries these; a
 coincidentally digit-prefixed devloop feature (e.g. `404-page`) does. The `.specify/` gate (step 1)
 plus this artifact-exclusion is what prevents re-detecting devloop's own outputs — never filename case
 alone. (Re-run/double-import of an *already-adopted* feature is caught separately by step 3's
@@ -56,7 +56,8 @@ Zero candidates remaining → report "Spec Kit detected but no importable featur
 ## Step 3 — derive slugs, flag collisions
 
 Strip the leading `\d+-` numeric prefix from each candidate dir name to get the devloop slug
-(`003-user-auth` → `user-auth`). Flag sibling-vs-sibling collisions, collisions against a pre-existing
+(`003-user-auth` → `user-auth`) — never `active` or `heal-active` (reserved machine-state slugs);
+a collision suffixes `-feature`. Flag sibling-vs-sibling collisions, collisions against a pre-existing
 ROADMAP row, **and collisions against an existing `specs/<slug>/` directory on disk** (`Glob` them):
 rows are minted by spec, so a discussed-but-unspecced feature has a dir but no row — and a
 pre-existing non-prefixed foreign `specs/<slug>/` carrying its own `spec.md` is exactly the
@@ -104,13 +105,13 @@ Per row, per the schema in `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP
 Row form is EXACTLY the six-column schema:
 `| <slug> | planned | <goal> | <risk> | [<dep>, ...] | <boundary> |`
 
-Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md` **once**, with every
+Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md` **once**, with every
 confirmed row present (lint resolves `depends[]` against every row in the table, so minting must be
 complete first). Exit 0, or fix the printed violation and re-run.
 
 Commit once, with a fixed scope — a framework import has no single parent feature:
 ```
-git add ROADMAP.md && git diff --cached --quiet || git commit -m "chore(adopt): mint planned ROADMAP rows"
+git add .devloop/ROADMAP.md && git diff --cached --quiet || git commit -m "chore(adopt): mint planned ROADMAP rows"
 ```
 The guard makes a no-change re-run a no-op instead of an empty-commit error. Rows are committed
 **before** any per-feature seed so an interruption after this step leaves committed rows with a

@@ -1,2 +1,3 @@
-# devloop runtime marker for the self-heal loop (ephemeral; never committed).
-.devloop/
+# devloop machine state (markers, active pointer, one-shots) + archive sweep — ephemeral; never committed.
+.devloop/state/
+.devloop/archive/

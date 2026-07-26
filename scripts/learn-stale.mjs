@@ -17,7 +17,7 @@
 //      (no-stamp-parse).
 //   2. stamp sha not present in the repo (history rewrite, shallow clone) -> stale (unknown-sha),
 //      never a crash.
-//   3. `git diff --name-only <sha>..HEAD` — with docs/learn/ and CONSTITUTION.md excluded from the
+//   3. `git diff --name-only <sha>..HEAD` — with docs/learn/ and .devloop/CONSTITUTION.md excluded from the
 //      drift set (learn's own outputs; otherwise the chore(learn) commit that lands a doc would
 //      self-stale it) — intersected with the doc's scope prefixes via `startsWith` on normalized
 //      paths (prefixes, not globs — zero-dep, no glob lib in stdlib) -> stale (drift) on any hit.
@@ -67,10 +67,10 @@ function git(cwd, args) {
 
 // Learn's own outputs are always excluded from the drift set (self-stale prevention), regardless
 // of a doc's declared scope — belt and braces alongside the writer-side convention (C) of never
-// scoping a doc to `docs/learn/` or `CONSTITUTION.md`.
+// scoping a doc to `docs/learn/` or `.devloop/CONSTITUTION.md`.
 function isExcluded(relPath) {
   const n = normalize(relPath);
-  return n.startsWith('docs/learn/') || n === 'CONSTITUTION.md';
+  return n.startsWith('docs/learn/') || n === '.devloop/CONSTITUTION.md';
 }
 
 export function learnStale(cwd = process.cwd()) {

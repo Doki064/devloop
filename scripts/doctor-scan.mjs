@@ -31,11 +31,14 @@ const GIT_STDIO = ['ignore', 'pipe', 'pipe'];
 
 // devloop's own in-flight state is NOT the user's dirty tree. During a mid-pipeline resume the pipeline
 // artifacts (`specs/<slug>/SPEC.md`, `PLAN.md`, …) are still untracked (drive commits them only at its
-// last step, after verify) and so are the `.done` markers + `.devloop/` machine state (init has
-// gitignored both since Phase 4 slice 1). `git status` always lists all of these, so counting them would BLOCK
-// every resume — the very artifacts/markers a resume needs would trip the dirty-tree guard. So drop
-// untracked lines under `specs/` and `.devloop/`; any USER change (untracked file elsewhere, or ANY
-// tracked modification/deletion — including to a committed artifact) still marks the tree dirty.
+// last step, after verify) and so is the machine state under `.devloop/state/` (markers, the active
+// pointer, one-shots) + `.devloop/archive/` (init gitignores both). `git status` always lists all of
+// these, so counting them would BLOCK every resume — the very artifacts/markers a resume needs would
+// trip the dirty-tree guard. So drop untracked lines under `specs/`, `.devloop/state/` and
+// `.devloop/archive/` — NOT `.devloop/` wholesale: `.devloop/ROADMAP.md` and `.devloop/CONSTITUTION.md`
+// are committed-shape durables, so an untracked one is a real uncommitted file and MUST count dirty.
+// Any USER change (untracked file elsewhere, or ANY tracked modification/deletion — including to a
+// committed artifact) still marks the tree dirty.
 function isMachineNoise(porcelainLine) {
   if (porcelainLine.slice(0, 2) !== '??') return false; // only untracked lines are ours to ignore
   const p = porcelainLine.slice(3);
@@ -44,12 +47,15 @@ function isMachineNoise(porcelainLine) {
   // (SPEC.md, *.done, hyphen slugs), so this only mis-fires on a USER's spaced file under specs/ — and
   // fails CLOSED (spurious BLOCK, never a missed dirty tree). Upgrade to `git status --porcelain -z` if
   // that ever bites (NUL-delimited, unquoted — but then handle the rename dual-field split).
-  return p.startsWith('.devloop/') || p.startsWith('specs/');
+  return p.startsWith('.devloop/state/') || p.startsWith('.devloop/archive/') || p.startsWith('specs/');
 }
 
 function gitDirtyTree(cwd) {
   try {
-    const out = execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8', stdio: GIT_STDIO });
+    // --untracked-files=all is REQUIRED, not a tweak: default porcelain collapses a fully-untracked
+    // directory to ONE `?? .devloop/` line, which the prefix test above cannot classify (an untracked
+    // `.devloop/ROADMAP.md` and an untracked `.devloop/state/active` would produce identical output).
+    const out = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd, encoding: 'utf8', stdio: GIT_STDIO });
     return out.split('\n').some((l) => l.length > 0 && !isMachineNoise(l));
   } catch {
     return false;
@@ -58,7 +64,10 @@ function gitDirtyTree(cwd) {
 
 function gitCommittedMarkers(cwd) {
   try {
-    const out = execFileSync('git', ['ls-files', '--', 'specs/**/*.done'], {
+    // Pathspec is all of `.devloop/state` (broader than the markers, deliberately): nothing under
+    // state/ is ever legitimately tracked, and init gitignores it — so a tracked one was force-added.
+    // `.devloop/ROADMAP.md`/`CONSTITUTION.md` are SUPPOSED to be tracked and stay outside this scope.
+    const out = execFileSync('git', ['ls-files', '--', '.devloop/state'], {
       cwd,
       encoding: 'utf8',
       stdio: GIT_STDIO,
@@ -70,16 +79,19 @@ function gitCommittedMarkers(cwd) {
 }
 
 export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'attended' } = {}) {
+  // Two homes, deliberately: committed feature docs live under `specs/<slug>/`, machine state (the
+  // `.done` markers) under gitignored `.devloop/state/<slug>/`. Never collapse these back into one dir.
   const specDir = join(cwd, 'specs', slug);
+  const markerDir = join(cwd, '.devloop', 'state', slug);
   const markerPaths = {
-    'spec.done': join(specDir, 'spec.done'),
-    'plan.done': join(specDir, 'plan.done'),
-    'implement.done': join(specDir, 'implement.done'),
+    'spec.done': join(markerDir, 'spec.done'),
+    'plan.done': join(markerDir, 'plan.done'),
+    'implement.done': join(markerDir, 'implement.done'),
   };
   const relMarkerPaths = {
-    'spec.done': `specs/${slug}/spec.done`,
-    'plan.done': `specs/${slug}/plan.done`,
-    'implement.done': `specs/${slug}/implement.done`,
+    'spec.done': `.devloop/state/${slug}/spec.done`,
+    'plan.done': `.devloop/state/${slug}/plan.done`,
+    'implement.done': `.devloop/state/${slug}/implement.done`,
   };
 
   const specMdExists = exists(join(specDir, 'SPEC.md'));
@@ -129,11 +141,15 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
     staleLearnDocs = [];
   }
 
-  const activePath = join(cwd, '.devloop', 'active');
+  // The pointer is stale only when the slug has NEITHER home: no `specs/<slug>/` committed docs AND no
+  // `.devloop/state/<slug>/` markers. Testing `specs/` alone would call a LIVE pre-spec resume stale —
+  // the first marker write creates `.devloop/state/<slug>/`, while `specs/<slug>/` only appears once
+  // spec writes SPEC.md — so `--fix` would delete the pointer drive just wrote.
+  const activePath = join(cwd, '.devloop', 'state', 'active');
   let stalePointer = false;
   if (exists(activePath)) {
     const pointedSlug = fs.readFileSync(activePath, 'utf8').trim();
-    if (pointedSlug && !exists(join(cwd, 'specs', pointedSlug))) stalePointer = true;
+    if (pointedSlug && !exists(join(cwd, 'specs', pointedSlug)) && !exists(join(cwd, '.devloop', 'state', pointedSlug))) stalePointer = true;
   }
 
   const fixed = [];
@@ -146,8 +162,9 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
     const stillStale = [];
     for (const rel of staleMarkers) {
       // A committed (tracked) marker is NEVER rm'd — deleting it would dirty a clean tree and mutate
-      // committed state; it's a git-hygiene issue for the human to gitignore/remove, not doctor's to
-      // silently fix. Leave it in staleMarkers so the verdict stays BLOCK and the marker is surfaced.
+      // committed state; it's a git-hygiene issue for the human to `git rm --cached` (`.devloop/state/`
+      // is already gitignored, so a tracked marker was force-added), not doctor's to silently fix.
+      // Leave it in staleMarkers so the verdict stays BLOCK and the marker is surfaced.
       if (committedMarkers.includes(rel)) { stillStale.push(rel); continue; }
       const abs = join(cwd, rel);
       fs.rmSync(abs, { force: true });
@@ -157,7 +174,7 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
 
     if (stalePointer) {
       fs.rmSync(activePath, { force: true });
-      fixed.push('removed stale .devloop/active pointer');
+      fixed.push('removed stale .devloop/state/active pointer');
       stalePointer = false;
     }
   }

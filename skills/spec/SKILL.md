@@ -24,7 +24,8 @@ This is the convergent stage: narrow the feature down to what "done" provably me
 ## Inputs
 
 The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when empty
-(model-invoked). Slugify it (lowercase, hyphens) → `<slug>`. Then gather the bounded working set — read
+(model-invoked). Slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active`
+(reserved machine-state slugs); a collision suffixes `-feature`. Then gather the bounded working set — read
 only what informs this feature, never the whole project:
 
 - `specs/<slug>/INTENT.md` and `specs/<slug>/RESEARCH.md` if present (from earlier stages) — they
@@ -39,8 +40,8 @@ only what informs this feature, never the whole project:
   triage record-as-assumption filter). **Treat each entry as given**: formalize it into the SPEC;
   never re-ask the user what an `A<N>` already decided (re-asking defeats autonomous mode — ship
   surfaces the whole file for human confirmation later).
-- `CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
-- `ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
+- `.devloop/CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
+- `.devloop/ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
   **depends[]** (upstream features whose SPECs constrain this one). Row exists → treat these as
   given, ask the user only to fill what the roadmap leaves open. If the row's `status` is `planned`
   (the first drive of a slice earlier carved out by decomposition or import), this is the
@@ -55,7 +56,7 @@ only what informs this feature, never the whole project:
   after the Goal is established, not during input gathering), `risk` = author judgment (low/med/high), `depends`
   from INTENT/known rows (`[]` default), `Boundary` = the same user/INTENT ask that exists today — now
   recorded durably instead of asked-and-discarded. A later **revision** that changes Goal or Boundary
-  updates the row via the same write path. ROADMAP.md absent (standalone spec on an un-inited repo) →
+  updates the row via the same write path. `.devloop/ROADMAP.md` absent (standalone spec on an un-inited repo) →
   today's behavior, ask for the boundary — spec never creates the file; init is the only file creator,
   spec only appends/updates rows.
 - `specs/<slug>/SPEC.md` if it already exists — never silently overwrite a contract. Ask whether to
@@ -202,8 +203,8 @@ entry) must be carried into this SPEC as a `[NEEDS CLARIFICATION: … (Q<N>)]` e
 AC citing its `Q<N>`. No INTENT.md → skip the command (nothing to join).
 
 **After any ROADMAP mint or update**, run
-`node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md` — exit 0, or fix the printed
-violation and re-run. Then commit the row, scoped: `git add ROADMAP.md && git diff --cached
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md` — exit 0, or fix the printed
+violation and re-run. Then commit the row, scoped: `git add .devloop/ROADMAP.md && git diff --cached
 --quiet || git commit -m "chore(<slug>): mint/update ROADMAP row"` — the guard makes a no-change
 re-run (e.g. a re-gate re-spec with unchanged Goal/Boundary) a no-op instead of an empty-commit
 error (drive's artifact-commit idiom). This is the **ROADMAP

@@ -260,8 +260,8 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    specs/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
    next resume). *(Skipped entirely when resuming past spec.)*
 
-2a. **Import safety gate** (fires whenever an IMPORT.md exists — a `--from` import or a decompose
-    seed). When `specs/<slug>/IMPORT.md` exists, it MUST carry a `## AC mapping` section (spec writes
+2a. **Import safety gate** (fires whenever an imported or seeded IMPORT.md exists). When
+    `specs/<slug>/IMPORT.md` exists, it MUST carry a `## AC mapping` section (spec writes
     one for every IMPORT.md-bearing feature) — if the section is **absent**, spec did not record
     coverage: **stop** rather than proceed (an anomaly, and a silent proceed is the
     one outcome this gate forbids). When the section is present, check it section-scoped — the same
@@ -273,7 +273,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     the user** — a source AC quietly narrowed or dropped in re-authoring must reach a human before the
     pipeline proceeds: interactive drive surfaces the clarification directly; autonomous drive stops via
     the **Stop report** below rather than assuming the narrowing is acceptable. Do not proceed to plan.
-    IMPORT.md absent (no import/decompose seed for this slug) — or present with a `## AC mapping` that
+    IMPORT.md absent (no imported/seeded IMPORT.md for this slug) — or present with a `## AC mapping` that
     is entirely `covered` — is a no-op: fall through to plan, unchanged.
 
 3. **plan** — invoke the `plan` skill (Skill tool) with the feature name. **REGATE first (return

@@ -39,12 +39,25 @@ the same thing, it's real; fold it in and record the dogfood provenance in the p
 *reading a document*, so convergence can be agreement on a **shared** blind spot — reading never
 catches a wrong classification of environmental/runtime state; that needs execution (step 7).
 
+**Stop on the blocking surface, not literal zero.** "Iterate until findings stop" chases an asymptote —
+a fresh reviewer can always find one more non-blocking nit (a rigid space, a codename leak). The real
+signal is: **blocking findings have stopped AND no new blocking *class* appeared for a round.** Once
+that holds, remaining polish is optional; another full round to drive a reviewer to silence is
+over-spend. (Distinct from the enumeration rule above: if *blocking* findings keep recurring in one
+area round after round, that's not "not done yet" — it's a wrong method or a branch to cut.)
+
 ### 5. Hunt the recurring finding-classes explicitly
 Two classes produce most real findings — check them deliberately every time:
 - **Parallel-treatment / cross-artifact consistency.** Like items must be treated alike. (Example: a
   predicate that failed *open* on an ambiguous parse but *closed* on an ambiguous lookup — same
   invariant, opposite handling.) An unjustified asymmetry between structurally-parallel things *is* the
-  defect.
+  defect. **To *close* a consistency sweep, enumerate — don't grep.** A completeness claim over a
+  token-grep is unreliable: the greps share the author's blind spot, so a term reworded as a gloss (an
+  "import"-worded line the `--from` grep never hit) is silently missed, and each review round finds
+  "one more stale sibling" without ever converging. That streak is the tell that the *method*, not the
+  artifact, is wrong. Instead list **every** mention of the artifact/contract and classify each
+  (in-scope / umbrella / origin-agnostic / out-of-scope) to a **zero remainder** — enumeration closes
+  in one pass what grep-and-eyeball chases across five.
 - **Verify-don't-trust.** Treat every claim in the plan (and in memory, and in a cited `file:line`) as
   a hypothesis to confirm against the file — grep the markers, run `git log`, read the actual built
   artifact instead of assuming greenfield.
@@ -100,7 +113,33 @@ sails past; only a run where the system's own state produces the signal exposes 
   round the blocking findings cluster on one part (bug lane: ~25 of ~27 on the verifier-less inline
   path, while the other arm produced zero and needed no new code), the branch is the problem, not the
   patches. Deleting it made three then-blocking findings *dissolve*. Cutting beats patching when the
-  cut branch is optional to the slice's stated value.
+  cut branch is optional to the slice's stated value. (Seen twice: the bug-lane inline path, and
+  5a.2's multi-slice split — two fresh rounds put every blocking finding on the split-under-drive
+  branch, and cutting it to a drive-free home dissolved them all.)
+- **Verify a premise before you capture the design on it.** A re-target or design edit made on a
+  *summary* (a scout report, a memory note) that contradicts the tracked source-of-record is a wrong
+  turn you then have to reverse — worse once it's written into a draft or pitched to the user as a
+  recommendation. Order: confirm the premise against the primary source (the design-of-record, the
+  actual agent/contract file) → *then* edit and present. Reading `agents/learner.md` reversed an
+  absorb-target re-target built on an incomplete scout summary that contradicted ARCHITECTURE — after
+  it was already in a draft and recommended to the user. The verify step the loop already contains
+  (step 2, primary sources) belongs *before* the capture, not after.
+- **Trace an invented cross-stage signal against the consuming stage's real call site before you spec
+  it.** The primary-source reflex above lapses silently on the parts you *invent* — there is no
+  source-of-record to contradict, so nothing prompts the check, yet the invented mechanism is where
+  rigor is lowest *and* stakes are highest (no existing test guards it). The 5a.2 plan speced a
+  drive→discuss `driven` suppression token before reading how drive actually invokes discuss
+  (`drive:164-165` — passes no token, keeps discuss interactive under attended drive); two fresh
+  reviewers then found the attended-drive hole that reading those two lines first would have shown, and
+  it forced the split-under-drive cut. Order: for any new signal/token/marker crossing a stage
+  boundary, read the emitter's *and* consumer's actual invocation → confirm it is parseable,
+  strip-before-slugify-safe, and honored on **every** branch (not just the headless-degrade one) →
+  *then* write it into the plan.
+- **Scale the loop to the change's risk — the rigor isn't uniform.** The full apparatus (parallel
+  builders, multiple fresh-review rounds, live smoke) is proportionate for a safety gate or a
+  load-bearing contract, and over-spend for low-risk prose. Match it to blast-radius: a silent-fail-open
+  gate earns every round; a doc-string edit does not. Under-spending on the gate is the dangerous
+  error, but uniformly over-spending is the common one.
 - **Deliberate ≠ accidental.** A gap the artifact explicitly justifies (a marker, an out-of-scope note)
   is not a finding. Don't flag reasoned simplifications; do flag silent ones.
 - **Keep the plan lean (prune test) but review-ready.** Enough that a build can be graded against it;

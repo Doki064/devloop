@@ -139,12 +139,13 @@ only what informs this feature, never the whole project:
    once assigned.
 
    **Revising an existing SPEC** follows the Revision rules in the SPEC contract
-   (`${CLAUDE_PLUGIN_ROOT}/skills/spec/references/SPEC.md`): **amend** in
-   place under the stable `AC-N` (new text, same ID, plus an unbolded `(amended: …)` sub-line);
-   **add** at the next free `AC-N` **above the highest ever used** — a whole-file scan that counts `(was AC-N)` notes too; **withdraw** by
-   relocating the criterion out of `## Acceptance criteria` to `## Out of scope` as an unbolded `- (was
-   AC-N) <what + why withdrawn>` note (the ID stays in-file so it can never be reused). That SPEC
-   contract is the source of truth — on any divergence it wins.
+   (`${CLAUDE_PLUGIN_ROOT}/skills/spec/references/SPEC.md`):
+   - **amend** — in place under the stable `AC-N` (new text, same ID, plus an unbolded `(amended: …)` sub-line).
+   - **add** — at the next free `AC-N` **above the highest ever used** — a whole-file scan that counts `(was AC-N)` notes too.
+   - **withdraw** — relocate the criterion out of `## Acceptance criteria` to `## Out of scope` as an
+     unbolded `- (was AC-N) <what + why withdrawn>` note (the ID stays in-file so it can never be reused).
+
+   That SPEC contract is the source of truth — on any divergence it wins.
 
 4. **Completeness sweep — hunt what the feature implies but the criteria don't state.** The step-5
    self-check form-checks each criterion but cannot catch a *missing* one, so before it, ask

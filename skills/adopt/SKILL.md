@@ -60,11 +60,11 @@ Strip the leading `\d+-` numeric prefix from each candidate dir name to get the 
 pre-existing ROADMAP row; present the full `<dir> → <slug>` mapping.
 
 **Disambiguation must stay disjoint from the Spec Kit dir names.** Resolve a collision with a suffix
-(`user-auth-2`) or an attended rename — **never** fall back to the prefixed dir name (`003-user-auth`):
-that name equals the Spec Kit dir `specs/003-user-auth/` itself, and reusing it would co-locate
-devloop's later artifacts (`RESEARCH.md`, `SPEC.md`, …) in the same directory tree as Spec Kit's
-(`research.md`, `spec.md`, …) — a clobber on any case-insensitive filesystem, which is the exact
-hazard this disjoint-slug rule exists to avoid.
+(`user-auth-2`) or an attended rename — **never** fall back to the prefixed dir name (`003-user-auth`).
+That name equals the Spec Kit dir `specs/003-user-auth/` itself. Reusing it would co-locate devloop's
+later artifacts (`RESEARCH.md`, `SPEC.md`, …) in the same directory tree as Spec Kit's (`research.md`,
+`spec.md`, …) — a clobber on any case-insensitive filesystem, and the exact hazard this disjoint-slug
+rule exists to avoid.
 
 Because the strip is deterministic, a re-run derives the same slug for the same feature, so this same
 collision-flag also catches an already-imported feature on a re-run — attended-visible, not a silent
@@ -141,8 +141,8 @@ byte-identical re-run a no-op; a user editing a Spec Kit source between runs is 
 claimed idempotent.
 
 **Partial-seed window (inherited from `decompose`).** Step 5 commits all N `planned` rows before
-step 6's per-feature seeds, so a failure at feature K leaves rows minted but seeds only for `1..K-1`;
-a re-run reconciles it (step 3 flags `K..N` as vs-pre-existing-row collisions). The residual risk
-mirrors `decompose`'s documented orphan case: if the user *drives* a seedless `planned` row before
+step 6's per-feature seeds. A failure at feature K therefore leaves rows minted but seeds only for
+`1..K-1`. A re-run reconciles it: step 3 flags `K..N` as vs-pre-existing-row collisions. The residual
+risk mirrors `decompose`'s documented orphan case: if the user *drives* a seedless `planned` row before
 re-running, spec finds no `## Source` and re-authors from scratch, silently losing the import intent.
 Rows-before-seeds ordering keeps any partial state user-visible and hand-resumable.

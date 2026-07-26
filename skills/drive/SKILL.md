@@ -132,9 +132,10 @@ source is a changed contract → fresh heal budget, same reason as the global re
 re-runs at step 0a with the `--from <path>` already threaded (Inputs, above), Reads the revised source,
 and overwrites `## Source` (its Import mode). A fresh `--from` import (no existing `IMPORT.md`) skips
 this branch. The trigger is **structural, not a content diff**: passing `--from` on an already-imported
-slug always forces this full front-door re-flow regardless of whether the source actually changed — so
-a plain **resume** of an in-flight import must **omit** `--from` (an unchanged re-import is otherwise a
-harmless but wasteful re-run: discuss's guarded snapshot commit no-ops on identical bytes). A re-import
+slug always forces this full front-door re-flow regardless of whether the source actually changed. A
+plain **resume** of an in-flight import must therefore **omit** `--from` — an unchanged re-import is
+otherwise a harmless but wasteful re-run, since discuss's guarded snapshot commit no-ops on identical
+bytes. A re-import
 of an already-*shipped* slug additionally surfaces via the **Revision-cycle disclosure** below.
 
 **Resume entry — skip stages already completed.** drive is resumable by re-invocation: a run cut short
@@ -413,10 +414,12 @@ is already cleared (6a sub-step 3) before you arrive here.
 **Marker lifecycle — `.devloop/<slug>.heal-replan`.** Machine state (`.devloop/` is
 gitignored-equivalent, and doctor treats it as machine-noise, so this needs no doctor or gitignore
 change). Existence = "the one heal-escalation auto re-plan for this feature has been consumed."
-**Written** in the `plan-only`/absent branch above; **survives a resume** (never cleared while any
-`specs/<slug>/*.done` marker is present); **reset** on a genuine **global re-gate** (step 1 below rm's
-it — a changed contract earns a fresh heal budget) and at the top of a **fresh run** (the Fresh-run
-reset above). Markers only, never artifacts.
+- **Written** — in the `plan-only`/absent branch above.
+- **Survives a resume** — never cleared while any `specs/<slug>/*.done` marker is present.
+- **Reset** — on a genuine **global re-gate** (step 1 below rm's it — a changed contract earns a
+  fresh heal budget) and at the top of a **fresh run** (the Fresh-run reset above).
+
+Markers only, never artifacts.
 
 **Plan-only route** (from return sites 3 and 4 — the implementer's `REGATE plan-only`; the planner
 never emits it). The SPEC holds; the PLAN is invalidated. Quote the REGATE line **verbatim** when
@@ -447,12 +450,12 @@ report (same prose rule as above):
    REGATE line's discovery text** (discuss records it as triage evidence — its blocklist carve-out).
    Then re-run the **step-0a gate** (bare lint; the `--once` marker re-drop is a silent no-op since
    `discuss.done` still exists) and the **step-0b research gate**.
-4. **No-progress abort — the `cmp` is the loop bound.** Compare each snapshot against its live file:
-   byte **identity** (`cmp`), not length; absent on both sides = unchanged, absent → present =
-   progress. If INTENT.md and ASSUMPTIONS.md are both unchanged after the re-entry, the ledger
+4. **No-progress abort — the `cmp` is the loop bound.** Compare each snapshot against its live file
+   by byte **identity** (`cmp`), not length. Absent on both sides means unchanged; absent → present
+   means progress. If INTENT.md and ASSUMPTIONS.md are both unchanged after the re-entry, the ledger
    recorded nothing new (discuss's already-recorded dedup dropped a repeat discovery) → **stop** and
    surface: the same discovery is cycling without the ledger moving. This bound is the deliberate
-   sibling of replan-decision's strictly-shrinking rule and the heal loop's no-progress abort; the
+   sibling of replan-decision's strictly-shrinking rule and the heal loop's no-progress abort. The
    ≤10-Q budget bounds Q-growth, so no separate re-gate counter exists. Remove the snapshot copies
    either way.
 5. **Continue forward from spec** — step 2 (the spec skill's revise-not-replace rules take over on
@@ -493,10 +496,13 @@ report (same prose rule as above):
    fresh context, then `/devloop:ship <feature-name>` to push the branch and open the PR.
 
 **Stop report (the shared unattended-run stop notification — not heal-specific).** Whenever drive
-halts, emit **one clearly-delimited final report**: **what stopped** (the stage), **why** (the
-artifact / BLOCK / failing rows, or the `REGATE` line verbatim), **the next command** to resume or
-repair, and **the durable record** the user can find later (the `specs/<slug>/*.done` markers already
-on disk, `specs/<slug>/VERIFY.md`, and any `.devloop/` state such as `.devloop/<slug>.heal-replan`).
+halts, emit **one clearly-delimited final report**:
+- **What stopped** — the stage.
+- **Why** — the artifact / BLOCK / failing rows, or the `REGATE` line verbatim.
+- **The next command** — to resume or repair.
+- **The durable record** — the user can find later (the `specs/<slug>/*.done` markers already
+  on disk, `specs/<slug>/VERIFY.md`, and any `.devloop/` state such as `.devloop/<slug>.heal-replan`).
+
 This report *is* drive's terminal response, so it is always surfaced — an unattended user learns the
 pipeline halted from it and can reconstruct it later from the durable record; no separate `STOPPED`
 artifact is written. A silent stop is the one thing forbidden. (The auto re-gate is the deliberate
@@ -506,13 +512,16 @@ inverse: silent in chat, its trace living in the durable record — see **Heal e
 self-heal loop could not clear): emit the **Stop report** above — **which stage** stopped the run and
 the artifact/BLOCK/failing rows behind it — then stop. Do **not** blind-retry a stage — re-running a deterministic stage on
 *unchanged* inputs just re-fails. The principled re-runs all happen on *changed* inputs and are
-bounded with a no-progress abort: the **re-plan loop** (step 4, re-runs plan on revised REVIEW.md
-findings, bounded by strict finding-count decrease — advisory, so it *continues* on no-progress), the
-**self-heal loop** (step 6a, re-implements from VERIFY.md failing rows, capped at 3 — a gate, so it
-*stops* on no-progress; cap-exhaustion escalates once via **Heal escalation** — one automatic
-   plan-only re-plan per feature, then a notified stop), and the **REGATE re-entries** (the plan-only route and the global re-gate,
-re-running stages on a recorded discovery — the global path bounded by the ledger-`cmp` no-progress
-abort). Everything else fails closed rather than blind-retrying.
+bounded with a no-progress abort:
+- **The re-plan loop** (step 4) — re-runs plan on revised REVIEW.md findings, bounded by strict
+  finding-count decrease; advisory, so it *continues* on no-progress.
+- **The self-heal loop** (step 6a) — re-implements from VERIFY.md failing rows, capped at 3; a gate,
+  so it *stops* on no-progress. Cap-exhaustion escalates once via **Heal escalation** — one automatic
+  plan-only re-plan per feature, then a notified stop.
+- **The REGATE re-entries** (the plan-only route and the global re-gate) — re-run stages on a
+  recorded discovery; the global path is bounded by the ledger-`cmp` no-progress abort.
+
+Everything else fails closed rather than blind-retrying.
 <!-- Resume core + doctor built: `.done` markers (atomic write via scripts/atomic-write.mjs),
      `.devloop/active` pointer, resume-entry, fail-closed on inconsistent state, and the pre-resume doctor
      (marker/artifact consistency + safe-fix, dirty-tree preserve + fail-closed-unattended, git hygiene).

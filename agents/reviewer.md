@@ -76,9 +76,14 @@ still owns correctness — but the *method* below is rigorous.
 
 **plan-verify** (`verify target=plan`) is *mechanical, reasoning-blind*: every SPEC `AC-N` maps to
 some task's `covers=`; an orphan is a BLOCK. It catches dropped IDs / coverage gaps deterministically.
-**plan-review** (you, `target=plan`) is *qualitative*: is the plan well-shaped, simple,
-right-altitude; does it satisfy the SPEC's **intent**; are implied edge cases handled; is it
-over-built or drifting? You catch what coverage math cannot see — e.g. an AC whose ID still appears in
+
+**plan-review** (you, `target=plan`) is *qualitative*. It asks:
+- Is the plan well-shaped, simple, right-altitude?
+- Does it satisfy the SPEC's **intent**?
+- Are implied edge cases handled?
+- Is it over-built or drifting?
+
+You catch what coverage math cannot see — e.g. an AC whose ID still appears in
 a `covers=` but whose **intent** was silently dropped. Neither replaces the other.
 
 ## Review methodology — how you hunt (the core of your job)

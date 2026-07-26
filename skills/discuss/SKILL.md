@@ -65,14 +65,17 @@ doesn't map cleanly); same filtering rules as any other candidate (step 3).
 
 **Write.** The same write step (Phase 1, step 4) also writes `specs/<slug>/IMPORT.md` `## Source` —
 the `--from` path plus a snapshot of the source content, exactly as read — regardless of the
-all-Clear outcome, since the snapshot is what a later re-import replaces (its prior value stays in git
-history, the durable inter-import diff — there is no automated diff step). On a re-import (a
-`## Source` already exists for this slug), this write **replaces that section in place** with the new
-snapshot — one of the places discuss overwrites rather than enriches (like the `## Assessment`
-re-write below); `specs/<slug>/IMPORT.md` carries exactly one `## Source`. Schema and normative row form:
-`${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`. Commit it guarded so an unchanged
-re-import is a clean no-op rather than an empty-commit error: `git add specs/<slug>/IMPORT.md && git
-diff --cached --quiet || git commit -m 'chore(<slug>): import snapshot'`.
+all-Clear outcome. The snapshot is what a later re-import replaces; its prior value stays in git
+history as the durable inter-import diff (there is no automated diff step).
+
+On a re-import (a `## Source` already exists for this slug), this write **replaces that section in
+place** with the new snapshot — one of the places discuss overwrites rather than enriches (like the
+`## Assessment` re-write below). `specs/<slug>/IMPORT.md` carries exactly one `## Source`.
+
+Schema and normative row form: `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`. Commit it
+guarded so an unchanged re-import is a clean no-op rather than an empty-commit error: `git add
+specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m 'chore(<slug>): import
+snapshot'`.
 
 **Degrade.** If the file doesn't parse as a recognized spec format, treat it as plain prose input —
 walk the six categories against the raw text as usual, and write no IMPORT.md (there is no
@@ -114,8 +117,8 @@ detection is never biased by the effort of answering.
    The outcome column is executed by **drive**, which reads the written Assessment and decides
    whether to stop or continue its normal sequence — not by discuss itself. **Standalone
    `/devloop:discuss` on a bug never executes an outcome**: once the Assessment is written (step 4
-   below) it reports the recorded verdict/confidence/severity/blast-radius/route and stops there —
-   it does not run Phase 2 and does not hand off to spec/research the way it does for an ordinary
+   below) it reports the recorded verdict/confidence/severity/blast-radius/route and stops there.
+   It does not run Phase 2 and does not hand off to spec/research the way it does for an ordinary
    feature. Only drive consumes `route:` and this table.
 
 3. **Filter the candidates**, recording per category what dropped each casualty:
@@ -141,11 +144,11 @@ detection is never biased by the effort of answering.
      Q&A round. The coverage record is the point; all-filtered is not all-Clear.
    - **Questions survived** → write INTENT (Goal, Coverage, Questions) now, before any answering.
    - **A recognized bug (step 2)** → INTENT.md is **always** written — Goal, Coverage, and
-     `## Assessment` — even when all six categories are Clear; this overrides the "write nothing"
+     `## Assessment` — even when all six categories are Clear. This overrides the "write nothing"
      outcome above, because the assessment record is the point. `## Questions` is included only if
      candidates actually survived filtering, same as any feature. On re-assessment, `## Assessment`
      is **replaced whole, never appended** — the one exception to this file's "re-invocation
-     enriches, never clobbers" rule (Inputs, above); see the INTENT.md contract for why.
+     enriches, never clobbers" rule (Inputs, above). See the INTENT.md contract for why.
 
    **Record decisions.** A choice that is *settled* — not open — lands as a `## Decisions` `D<N>`
    entry (the decision + a one-line rationale), append-only, IDs never reused. This includes a
@@ -157,18 +160,18 @@ detection is never biased by the effort of answering.
 
    **A re-gate discovery lands in one of three shapes** (all recorded in this same Phase-1 write).
    **Dedup first:** a discovery whose fact is already recorded in the ledger — as a `Q<N>`, an
-   `## Answers` entry, or a prior Coverage landing — is a duplicate: write **nothing** for it (the
-   driver's re-gate no-progress bound depends on this). Otherwise:
+   `## Answers` entry, or a prior Coverage landing — is a duplicate: write **nothing** for it. The
+   driver's re-gate no-progress bound depends on this. Otherwise:
    - **Open-question discovery** (the discovery opens a genuine gap) → draft it as a normal `Q<N>`
-     (route=user or route=research per answerability); Phase 2 resolves it like any other question.
+     (route=user or route=research per answerability). Phase 2 resolves it like any other question.
    - **Determined correction** (the discoverer supplied the evidence; nothing is open) → still write
-     the `Q<N>` — `route=user` (the user is the veto surface), `split="<what SPEC assumed> vs <what
-     was found>"` — **and immediately
-     append its `## Answers` entry citing that evidence, in this same write**. Evidence is an Answer,
-     never an ASSUMPTIONS entry (assumptions are chosen defaults, evidence is settled fact).
-   - **Settled decision** (a determined correction that needs no question — the choice is simply made,
-     with no veto surface to open) → a `## Decisions` `D<N>` entry (the decision + rationale), not a
-     `Q<N>`; the stage=plan D-join carries it forward. **The test:** no veto surface = the discovery
+     the `Q<N>` with `route=user` (the user is the veto surface) and `split="<what SPEC assumed> vs
+     <what was found>"`. In this same write, immediately **append its `## Answers` entry citing that
+     evidence**. Evidence is an Answer, never an ASSUMPTIONS entry (assumptions are chosen defaults,
+     evidence is settled fact).
+   - **Settled decision** (a determined correction that needs no question, since the choice is simply
+     made with no veto surface to open) → a `## Decisions` `D<N>` entry (the decision + rationale), not
+     a `Q<N>`. The stage=plan D-join carries it forward. **The test:** no veto surface = the discovery
      settles a choice the user never expressed a preference about — nothing recorded in the ledger is
      overridden. If it corrects or overrides a recorded Answer, Assumption, or anything the user chose
      or could contest, it is a Determined correction (Q+Answer — the user stays the veto surface),
@@ -176,7 +179,7 @@ detection is never biased by the effort of answering.
    - **At the cap** (ledger already holds 10 Qs): an **open-question** discovery takes the existing
      drop-or-assume valve (an ASSUMPTIONS entry or a Coverage drop-note). A **determined correction**
      can be neither `Q11` (the lint's hard bound) nor an `A<N>` (evidence is not an assumption) nor
-     dropped (proceeding against a known-wrong SPEC is the failure a re-gate exists to prevent) — its
+     dropped (proceeding against a known-wrong SPEC is the failure a re-gate exists to prevent). Its
      landing is the **Coverage drop-note carrying the fact + evidence**, and the handoff routes to spec
      revision (spec reads the whole INTENT, Coverage included).
 

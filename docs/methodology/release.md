@@ -19,9 +19,9 @@ grades the fix, not the behavior.
 
 ### 2. Run the pipeline end-to-end, both model tiers
 One `claude -p "/devloop:drive <feature>"` call per tier, with `--plugin-dir` pointing at the shipped
-bytes and `--model <tier>` per run (the entry is `/devloop:drive` since the Phase-3.5 commands→skills
-migration retired bare `/devloop`; an unknown command prints `Unknown command` and **exits 0**, so
-check for artifacts, never the exit code). Add `--permission-mode
+bytes and `--model <tier>` per run. The entry is `/devloop:drive` since the Phase-3.5 commands→skills
+migration retired bare `/devloop`. An unknown command prints `Unknown command` and **exits 0**, so
+check for artifacts, never the exit code. Add `--permission-mode
 acceptEdits` **plus** `--allowedTools "Bash Read Write Edit Glob Grep Task Skill TodoWrite WebSearch
 WebFetch"`: acceptEdits alone blocks Bash/Skill/Task and wedges the pipeline, and headless runs cannot
 answer permission prompts. End-to-end means spec→verify
@@ -62,5 +62,7 @@ actual skill/hook/script, don't reason from the failure description. A fix built
 the expensive failure; this check is cheaper than any round.
 
 ## Done = release-ready
-Both models green on the fixed checklist; every failure either fixed (premise-verified, re-smoked) or
-recorded as an accepted residual with the release notes; fixture repo deleted.
+- Both models green on the fixed checklist.
+- Every failure either fixed (premise-verified, re-smoked) or recorded as an accepted residual with the
+  release notes.
+- Fixture repo deleted.

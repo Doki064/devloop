@@ -1,7 +1,7 @@
 ---
 name: drive
 description: This skill should be used when the user wants to run the whole devloop pipeline for a feature end-to-end in one go — when they say "drive this feature", "run the full loop", "take this from spec to a PR", or invoke /devloop:drive <feature-name>. Sequences discuss → research → spec → plan → implement → verify autonomously — uncertainty-gated front door, the plan-verify + plan-review seam, mid-pipeline REGATE re-entry routing — and stops at the ship boundary (the human checkpoint). Each stage is also runnable standalone via /devloop:<stage>.
-argument-hint: "<feature-name>"
+argument-hint: "<feature-name> [--from <path>]"
 allowed-tools:
   - Skill
   - Task
@@ -27,10 +27,13 @@ Each stage remains runnable standalone (`/devloop:<stage> <feature>`); drive jus
 
 ## Inputs
 
-The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when empty
-(model-invoked). Slugify it (lowercase, hyphens) → `<slug>`. Pass the **raw feature
-name** to each stage skill (they slugify themselves identically); use `<slug>` only for drive's own
-git/glob operations (branch name, `specs/<slug>/` gates, artifact commit).
+`$ARGUMENTS` (slash-invoked) may carry a `--from <path>` token — foreign-spec import: parse it out
+**before** slugifying, the same posture as doctor's flag parse (`skills/doctor/SKILL.md:26-28`), so
+the path never corrupts the slug. `--from <path>` set → thread `<path>` to discuss at step 0a below;
+absent → no import, drive runs as today. The feature name is the remainder of `$ARGUMENTS` (or
+inferred from the conversation / asked when empty, model-invoked). Slugify it (lowercase, hyphens) →
+`<slug>`. Pass the **raw feature name** to each stage skill (they slugify themselves identically); use
+`<slug>` only for drive's own git/glob operations (branch name, `specs/<slug>/` gates, artifact commit).
 
 ## Process
 
@@ -154,7 +157,10 @@ resume state: <file> is missing but <stage>.done is present. Delete specs/<slug>
 clean re-run` (the pre-resume doctor above normally repairs this by deleting the orphaned marker — this
 is a cheap secondary guard for the case doctor was unavailable or degraded). Do not guess; do not proceed.
 
-0a. **discuss** — invoke the `discuss` skill (Skill tool) with the feature name. discuss is
+0a. **discuss** — invoke the `discuss` skill (Skill tool) with the feature name, plus the `--from`
+    path when set (discuss Reads the file itself — never inline its content into the invocation). A
+    `--from` file that does not parse as a recognized feature-spec is still imported, but as plain
+    prose input to discuss, stated as such — no structured `IMPORT.md` mapping. discuss is
     interactive; its questions surface normally here (the same posture as spec below), and its own
     autonomous degrade covers headless runs — drive passes no `auto` token itself.
     Uncertainty-gating stays **inside** discuss (triage decides; all-Clear writes nothing): drive
@@ -235,6 +241,21 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
    specs/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
    next resume). *(Skipped entirely when resuming past spec.)*
+
+2a. **Import safety gate** (foreign-spec import only). When `specs/<slug>/IMPORT.md` exists, it MUST
+    carry a `## AC mapping` section (spec writes one for every import) — if the section is **absent**,
+    spec did not record coverage: **stop** rather than proceed (an anomaly, and a silent proceed is the
+    one outcome this gate forbids). When the section is present, check it section-scoped — the same
+    sed+grep dialect as 0a's bug-lane stop, no `$` end-anchor, `[[:space:]]`-tolerant, so a false STOP
+    from a loose match beats a silent proceed: `sed -n '/^## AC mapping/,/^## /p'
+    specs/<slug>/IMPORT.md | grep -Eq
+    '^[[:space:]]*-[[:space:]]+\*\*AC-.*:\*\*[[:space:]]+(narrowed|out-of-repo)'`. A hit (a source AC
+    mapped `narrowed` or `out-of-repo`, never fully `covered`) → **stop and surface the divergence to
+    the user** — a source AC quietly narrowed or dropped in re-authoring must reach a human before the
+    pipeline proceeds: interactive drive surfaces the clarification directly; autonomous drive stops via
+    the **Stop report** below rather than assuming the narrowing is acceptable. Do not proceed to plan.
+    IMPORT.md absent (no `--from` this run) — or present with a `## AC mapping` that is entirely
+    `covered` — is a no-op: fall through to plan, unchanged.
 
 3. **plan** — invoke the `plan` skill (Skill tool) with the feature name. **REGATE first (return
    site 1 of 4):** if the invocation surfaces a `REGATE spec-invalidating: …` line instead of a plan

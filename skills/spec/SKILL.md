@@ -28,6 +28,10 @@ only what informs this feature, never the whole project:
 
 - `specs/<slug>/INTENT.md` and `specs/<slug>/RESEARCH.md` if present (from earlier stages) — they
   carry the goal, open questions, and findings to formalize.
+- `specs/<slug>/IMPORT.md` if present (an imported feature — `drive <feature> --from <path>`) — its
+  `## Source` section is the foreign spec's evidence to re-author from (never copy) into this SPEC's
+  acceptance criteria; see step 2's import re-authoring rule. Its `## AC mapping` table is this
+  skill's own Output write, not an input.
 - `specs/<slug>/ASSUMPTIONS.md` if present — defaults already chosen (autonomous discuss, or the
   triage record-as-assumption filter). **Treat each entry as given**: formalize it into the SPEC;
   never re-ask the user what an `A<N>` already decided (re-asking defeats autonomous mode — ship
@@ -80,6 +84,24 @@ only what informs this feature, never the whole project:
    under the AC bullet: concrete input → concrete observable outcome. The example is
    illustrative, not normative — the EARS statement stays the contract; the example is the
    first test case the implementer writes.
+
+   **Import re-authoring.** When `IMPORT.md` exists (an imported feature), its `## Source` section is
+   evidence, never already-formed criteria: re-author each source AC into a falsifiable EARS
+   statement with a real check-tag, in devloop's own words — never byte-copy a source AC's sentence
+   into an `AC-N`. A source AC that maps cleanly becomes one devloop `AC-N` tagged **covered**. One
+   whose re-authoring only carries *part* of the source AC is **narrowed** — record why the dropped
+   remainder was cut under `## Out of scope` **with that reason** (same named-never-silent discipline
+   as the completeness sweep below), and mark its `## AC mapping` row `narrowed`. Spec does **not**
+   itself prompt to confirm the narrowing — under drive it can't (headless); the recorded row + drive's
+   import gate (drive step 2a) are the single surfacing path, so the divergence reaches a human before
+   plan without a double prompt. One that references a system absent from this repo is
+   **out-of-repo** — record it under `## Out of scope` with that reason too, rather than authoring an
+   unfalsifiable `AC-N` for a system this repo can't check; no devloop `AC-N` is minted for it. Track
+   each source AC's resulting devloop `AC-N` (or out-of-scope placement) and coverage state as you go
+   — Output writes them into IMPORT.md's `## AC mapping` table, one row per source AC, none silently
+   dropped. This shares the bug lane's not-a-verbatim-copy principle below but is not identical: the
+   bug lane inverts one AC into its fix, this translates N product-scoped source ACs into devloop's
+   falsifiable form.
 
    On **first** authoring (or a contract **Replace**) of a SPEC whose INTENT carries an
    `## Assessment`, author a **single `AC-1`** in EARS stating the **corrected** behavior under the
@@ -163,6 +185,16 @@ commit-ownership invariant**: whoever mutates the row commits it immediately —
 tracked-file mutation is not doctor machine-noise the way an untracked `.done` marker is, and
 would otherwise wedge an unattended resume. Standalone (no driver): interactive by definition, so
 ask before this commit; declined → report the uncommitted mutation and leave it to the user.
+
+**When `IMPORT.md` exists**, write its `## AC mapping` section at this same exit point — one row per
+source AC, in the pinned cross-builder form (drive's safety gate greps it, so match this exactly):
+`- **AC-<devloop-n> ← <source-ordinal>:** <state>` where `<state>` is `covered`, `narrowed`, or
+`out-of-repo` per the coverage step 2 tracked. Every source AC gets a row, including one withdrawn to
+`## Out of scope` — never a silent drop, that silent drop is exactly the safety gap drive's gate exists
+to catch. Commit it immediately, the same commit-ownership invariant as the ROADMAP row above
+(IMPORT.md is DURABLE — tracked and retained regardless of the process-docs retention policy drive
+checks at ship-side commit): `git add specs/<slug>/IMPORT.md && git diff --cached --quiet || git
+commit -m "docs(<slug>): AC mapping"`.
 
 ## Handoff
 

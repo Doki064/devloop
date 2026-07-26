@@ -40,6 +40,7 @@ Each contract lives with its writer stage; consumers reference the specific file
 | INTENT.md | `skills/discuss/references/INTENT.md` | the feature's front door + question/decision ledger (+ the front-end-trio preamble). |
 | RESEARCH.md | `skills/research/references/RESEARCH.md` | distilled findings answering the INTENT questions routed to research. |
 | ASSUMPTIONS.md | `skills/discuss/references/ASSUMPTIONS.md` | defaults chosen without the user — the autonomous-degrade audit trail. |
+| IMPORT.md | `skills/discuss/references/IMPORT.md` | import provenance — the `--from` source snapshot plus the AC-coverage mapping spec re-authors from it. |
 | ROADMAP.md | `skills/init/references/ROADMAP.md` | lean cross-feature ordering + dependency index. |
 | CONSTITUTION.md | `skills/init/references/CONSTITUTION.md` | the project's thin, non-negotiable principles. |
 | docs/learn/*.md | `skills/learn/references/LEARN.md` | stamped, regenerable reference docs (module map, conventions, test shape) for read-on-demand comprehension. |

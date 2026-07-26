@@ -28,7 +28,7 @@ only what informs this feature, never the whole project:
 
 - `specs/<slug>/INTENT.md` and `specs/<slug>/RESEARCH.md` if present (from earlier stages) — they
   carry the goal, open questions, and findings to formalize.
-- `specs/<slug>/IMPORT.md` if present (an imported feature — `drive <feature> --from <path>`) — its
+- `specs/<slug>/IMPORT.md` if present (an imported or decomposed feature) — its
   `## Source` section is the foreign spec's evidence to re-author from (never copy) into this SPEC's
   acceptance criteria; see step 2's import re-authoring rule. Its `## AC mapping` table is this
   skill's own Output write, not an input.
@@ -92,7 +92,7 @@ only what informs this feature, never the whole project:
    illustrative, not normative — the EARS statement stays the contract; the example is the
    first test case the implementer writes.
 
-   **Import re-authoring.** When `IMPORT.md` exists (an imported feature), its `## Source` section is
+   **Import re-authoring.** When `IMPORT.md` exists (an imported or decomposed feature), its `## Source` section is
    evidence, never already-formed criteria: re-author each source AC into a falsifiable EARS
    statement with a real check-tag, in devloop's own words — never byte-copy a source AC's sentence
    into an `AC-N`. A source AC that maps cleanly becomes one devloop `AC-N` tagged **covered**. One

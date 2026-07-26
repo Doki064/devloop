@@ -7,6 +7,7 @@ allowed-tools:
   - Read
   - Glob
   - Bash
+  - Edit
 ---
 
 # ship — push the branch and open the PR (the human checkpoint)
@@ -30,6 +31,7 @@ this feature's bounded set — never the whole project:
 - `specs/<slug>/ASSUMPTIONS.md` if present — defaults chosen without the user (autonomous degrade);
   every entry goes into the PR body for human confirmation, `[irreversible]` entries first. Absent
   file = no assumptions were taken.
+- `ROADMAP.md` if present — this feature's row, whose `status` step 5 flips to `shipped`.
 
 The VERIFY.md format is defined in `${CLAUDE_PLUGIN_ROOT}/skills/verify/references/VERIFY.md`;
 read the verdict and rows against that schema rather than guessing.
@@ -49,7 +51,7 @@ read the verdict and rows against that schema rather than guessing.
    — never paper over it.
 
 3. **Collect the manual named holes + the unrequested advisories.** Gather every trace-matrix row with
-   result `MANUAL` (the named holes a human resolves at the PR → checklist in step 6). Also gather the
+   result `MANUAL` (the named holes a human resolves at the PR → checklist in step 7). Also gather the
    `## Reverse trace` → **Unrequested** list — scope-creep notes the verifier raised; they never gate
    (they did not block verify), but they surface in the PR body for the human to accept or trim at the
    checkpoint. Either set may be empty.
@@ -65,14 +67,23 @@ read the verdict and rows against that schema rather than guessing.
    <!-- dirty-tree / uncommitted-work handling lives in doctor (pre-resume, preserves the tree) — ship
         pushes only commits, so it does not guard the working tree here. -->
 
-5. **Idempotent push.** Check for an existing PR on this branch:
+5. **Flip the ROADMAP row.** If `ROADMAP.md` has a row for `<slug>`, Edit that row's `status` cell to
+   `shipped` (Read the file, Edit only the cell — never regenerate the table) and
+   commit, scoped: `git add ROADMAP.md && git diff --cached --quiet || git commit -m "chore(<slug>):
+   flip ROADMAP row to shipped"`. Idempotent — row already `shipped` → skip. No ROADMAP.md or no row
+   for this slug → skip, nothing to flip. This runs **before** the push (not step 8's post-push
+   `ship.done`) so the flip commit reaches the PR: the push publishes it atomically with the branch, so
+   a failed push leaves the flip local-only and the remote honest, while `ship.done` (step 8) stays the
+   authoritative post-push shipped signal.
+
+6. **Idempotent push.** Check for an existing PR on this branch:
    `gh pr list --head <current-branch> --json url --jq '.[0].url'`. Push the branch either way with a
    plain (never forced) push: `git push -u origin <current-branch>`. If a PR already exists, report
    its URL and skip creation — the new commits are already pushed.
    <!-- DEFERRED(Phase 5): idempotency hardening beyond this dup-PR check (e.g. reconciling a diverged
         remote, partial-push recovery). -->
 
-6. **Open the PR** (only if none exists). `gh pr create --base <default> --head <current-branch>`
+7. **Open the PR** (only if none exists). `gh pr create --base <default> --head <current-branch>`
    with:
    - **Title:** the SPEC Goal, one line.
    - **Body**, lean and fixed-shape — no transcript, no ceremony:
@@ -87,7 +98,7 @@ read the verdict and rows against that schema rather than guessing.
        `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/ASSUMPTIONS.md`;
      - a link to `specs/<slug>/SPEC.md`.
 
-7. **Mark shipped + clear the active pointer** (only after the push/PR of step 5–6 succeeds — a failed
+8. **Mark shipped + clear the active pointer** (only after the push/PR of step 6–7 succeeds — a failed
    push must not look shipped). Drop the terminal marker and retire the in-flight pointer so a later
    doctor/resume sees this feature as done, not mid-flight:
    `date -u +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs

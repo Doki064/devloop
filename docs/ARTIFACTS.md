@@ -4,8 +4,7 @@ Every stage-transition artifact is defined by a **contract file that lives in it
 `skills/<stage>/references/` dir** — writer and schema co-evolve in one place. devloop's pipeline is
 artifact-handoff: each stage reads the prior stage's file and writes its own, so these formats are
 the **API between stages** — one definition per artifact, no producer/consumer drift. This file is the
-**thin index**: the table below, the shared Format philosophy that governs the whole set, and the
-project-root durables (ROADMAP/CONSTITUTION) whose writer (`init`) does not exist until Phase 4.
+**thin index**: the table below and the shared Format philosophy that governs the whole set.
 Consumers point at the specific contract file(s) they use; fall back to this index only where the
 context is genuinely the whole artifact set.
 
@@ -38,48 +37,8 @@ Each contract lives with its writer stage; consumers reference the specific file
 | INTENT.md | `skills/discuss/references/INTENT.md` | the feature's front door + question/decision ledger (+ the front-end-trio preamble). |
 | RESEARCH.md | `skills/research/references/RESEARCH.md` | distilled findings answering the INTENT questions routed to research. |
 | ASSUMPTIONS.md | `skills/discuss/references/ASSUMPTIONS.md` | defaults chosen without the user — the autonomous-degrade audit trail. |
-| ROADMAP.md | this index (below) | lean cross-feature ordering + dependency index. |
-| CONSTITUTION.md | this index (below) | the project's thin, non-negotiable principles. |
-
----
-
-## Project-root durables
-ROADMAP.md and CONSTITUTION.md are multi-reader and live at the project root; their writer (`init`)
-arrives in Phase 4, at which point these schemas move to its `references/` dir. Until then they stay
-in this index.
-
-## ROADMAP.md
-- **Purpose:** lean cross-feature index driving multi-feature ordering and dependency awareness.
-- **Location:** project root · **Durability:** DURABLE.
-
-```markdown
-# Roadmap
-
-| slug | status | goal | risk | depends | Boundary |
-|------|--------|------|------|---------|----------|
-| auth | active | token-based login | med | [] | auth only; no RBAC |
-```
-
-**Definition of Done:**
-- [ ] One row per known feature; `depends` entries reference real slugs.
-- [ ] Each row's Boundary states the scope edge the SPEC must respect.
-
----
-
-## CONSTITUTION.md
-- **Purpose:** the project's thin, non-negotiable principles every stage respects.
-- **Location:** project root · **Durability:** DURABLE.
-
-```markdown
-# Constitution
-
-1. <principle — testable as discipline, e.g. "All behavior lands via a failing test first">
-2. <principle>
-```
-
-**Definition of Done:**
-- [ ] Principles are enforceable as discipline (a stage/gate can honor or check them), not prose dumps.
-- [ ] Thin and forward-looking — no file-by-file rules (those belong in a linter/hook).
+| ROADMAP.md | `skills/init/references/ROADMAP.md` | lean cross-feature ordering + dependency index. |
+| CONSTITUTION.md | `skills/init/references/CONSTITUTION.md` | the project's thin, non-negotiable principles. |
 
 ---
 

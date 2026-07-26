@@ -37,12 +37,17 @@ git/glob operations (branch name, `specs/<slug>/` gates, artifact commit).
 Track the run with **TodoWrite** — one todo per stage below, so the sequence is visible and a
 failure shows exactly where it stopped. Mark each done as its gate passes.
 
-**Precondition — fail fast, before step 1.** Confirm a base commit exists:
-`git rev-parse --verify --quiet HEAD`. If it fails (unborn HEAD / empty repo), **stop
-immediately** — the repo is un-bootstrapped (greenfield bootstrap via `/devloop:init` is out of
-scope) and drive needs a base commit to branch from. This runs *before* the interactive spec stage
-so an empty repo fails fast, instead of dragging the user through a spec session whose `SPEC.md`
-could never be committed or branched from.
+**Precondition — bootstrap the repo if needed, before step 1.** Drive needs a base commit to branch
+from and the project durables its stages read. Check for an **unborn HEAD**
+(`git rev-parse --verify --quiet HEAD` fails) **or** a **missing `ROADMAP.md`/`CONSTITUTION.md`** at
+the repo root. On **either**, invoke the `init` skill (Skill tool) — hybrid-by-mode: interactive
+offers to bootstrap; autonomous runs it and notifies. init scaffolds only what is missing and commits
+the scaffold. It is **idempotent by artifact presence** (no `.done` marker), so both files present
+**and** HEAD existing is a clean skip, not a re-scaffold. This runs **before** the pre-resume doctor
+invocation below, so init's scaffold commit lands before doctor's dirty-tree scan (an untracked
+scaffold would otherwise trip doctor's fail-closed BLOCK — init's own outputs feeding the signal).
+After init, **re-verify** `git rev-parse --verify --quiet HEAD`; if HEAD is *still* absent, init
+failed — **stop immediately** (fail closed): drive cannot branch from an unborn HEAD.
 
 **Mark the active feature** (so a later doctor/resume knows what's mid-flight — machine state, `.devloop/`
 is gitignored): `printf '%s' <slug> | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
@@ -79,9 +84,12 @@ regenerates the downstream artifacts and never runs a stage against a now-stale 
 — they assert the stage's requirement was *evaluated and satisfied* at that point, **not** that an
 artifact exists (an absent INTENT.md is the legitimate all-Clear state); spec/plan/implement markers
 still imply their artifacts. Re-running discuss or research on a lost marker is safe by construction
-(both stages enrich, never clobber — the no-op is the good case). **The precondition above and step 2
-(feature branch) always run regardless of entry** — they are idempotent and every downstream stage
-needs the branch.
+(both stages enrich, never clobber — the no-op is the good case). **The precondition above and the
+feature-branch step (step 1) always run regardless of entry** — they are idempotent and every
+downstream stage needs the branch. This is a **property, not a position**: step 1 now sits just before
+spec, but a resume entering at plan or implement must **still** run it. A positional "part of the
+pre-spec region" reading that let resume-entry skip it would strand implement's commits on the base
+branch — the exact wrong build.
 
 **Fail-closed on inconsistent state (never skip into a missing artifact).** Before skipping a completed
 stage, confirm its artifact is still on disk — applied *uniformly* by entry point:
@@ -130,19 +138,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
       — the skill's own re-dispatch-once rule already ran inside the invocation). *(Skipped entirely
       when resuming past research; the global re-gate below re-runs this gate on a re-entry.)*
 
-1. **spec** — invoke the `spec` skill (Skill tool) with the feature name. spec is interactive; its
-   questions surface normally here. **Gate:** confirm `specs/<slug>/SPEC.md` exists (Glob). If not,
-   stop and report — spec did not produce a contract. Then, when `specs/<slug>/INTENT.md` exists,
-   `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md stage=spec` must exit
-   0 — otherwise **stop** and surface the printed violations (the terminal Q-join, checked
-   mechanically at the seam — the same artifact-gate posture as 0a/0b; spec's own self-check is the
-   stage's inner loop, this is drive's gate, and it is what confirms a re-gated revision actually
-   carried the discovery). INTENT absent → nothing to join, skip the lint. **On pass, drop the marker:** `date -u
-   +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-   specs/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
-   next resume). *(Skipped entirely when resuming past spec.)*
-
-2. **Feature branch** (must precede any implement commit). Move off the base branch so implement's
+1. **Feature branch** (must precede any implement commit). Move off the base branch so implement's
    commits don't land on it (else ship later refuses and the run yields no PR). A base commit is
    guaranteed by the precondition above; resolve the default branch the way ship does:
    `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`), falling back to
@@ -157,6 +153,18 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
      land on the feature branch by convention: `git switch <slug> 2>/dev/null || git switch -c
      <slug>`. ship (which needs a remote) is the human's next step — a local repo is a valid place
      to drive spec→verify.
+
+2. **spec** — invoke the `spec` skill (Skill tool) with the feature name. spec is interactive; its
+   questions surface normally here. **Gate:** confirm `specs/<slug>/SPEC.md` exists (Glob). If not,
+   stop and report — spec did not produce a contract. Then, when `specs/<slug>/INTENT.md` exists,
+   `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md stage=spec` must exit
+   0 — otherwise **stop** and surface the printed violations (the terminal Q-join, checked
+   mechanically at the seam — the same artifact-gate posture as 0a/0b; spec's own self-check is the
+   stage's inner loop, this is drive's gate, and it is what confirms a re-gated revision actually
+   carried the discovery). INTENT absent → nothing to join, skip the lint. **On pass, drop the marker:** `date -u
+   +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
+   specs/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
+   next resume). *(Skipped entirely when resuming past spec.)*
 
 3. **plan** — invoke the `plan` skill (Skill tool) with the feature name. **REGATE first (return
    site 1 of 4):** if the invocation surfaces a `REGATE spec-invalidating: …` line instead of a plan
@@ -337,9 +345,10 @@ report (same prose rule as above):
    sibling of replan-decision's strictly-shrinking rule and the heal loop's no-progress abort; the
    ≤10-Q budget bounds Q-growth, so no separate re-gate counter exists. Remove the snapshot copies
    either way.
-5. **Continue forward from spec** — step 1 (the spec skill's revise-not-replace rules take over on
-   the SPEC.md still on disk) → step 2 (branch, idempotent) → step 3 → the step-4 seam → step 5 →
-   step 6. Each marker re-drops only at its stage's normal gate — no special-case drops here.
+5. **Continue forward from spec** — step 2 (the spec skill's revise-not-replace rules take over on
+   the SPEC.md still on disk) → step 3 → the step-4 seam → step 5 → step 6. Step 1 (the feature
+   branch) is already established — its always-run checkout is an idempotent no-op mid-re-gate. Each
+   marker re-drops only at its stage's normal gate — no special-case drops here.
 
 7. **Commit the process artifacts** (before handing off to ship). spec/plan write inline and the
    implementer commits only code+tests, so `SPEC.md`/`PLAN.md`/`VERIFY.md` are still uncommitted —
@@ -351,8 +360,8 @@ report (same prose rule as above):
    this idempotent (a resume that re-enters here with nothing new to commit is a no-op, not a `git
    commit` error). Use a **`docs(` type, never `feat(`** — the TDD hook only scrutinizes `feat(<scope>):`
    subjects. (This runs *after* verify so it never pollutes the verifier's git-log TDD-pair scan.)
-   *(The target project should gitignore `specs/**/*.done`; doctor flags committed markers as a git-hygiene
-   finding, but writing the gitignore entry stays an init-slice concern — not wired here.)*
+   *(init writes the `specs/**/*.done` + `.devloop/` gitignore entries at bootstrap; doctor flags
+   committed markers as a git-hygiene finding.)*
 
 8. **Stop at the ship boundary.** Do **not** invoke ship — it is `disable-model-invocation` by
    design (pushing the branch + opening the PR is the human checkpoint). Report that the feature is

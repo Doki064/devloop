@@ -277,7 +277,8 @@ const ASSESSMENT_FIELDS = ['verdict', 'severity', 'confidence', 'blast-radius', 
 
 // A minimal, coverage-clear bug INTENT with NO ## Questions/## Answers (a bug always writes INTENT,
 // but may have no open questions — G6b) plus the given ## Assessment body.
-function bugIntent(assessmentBody) {
+// `heading` lets the prefix-shaped-heading fixtures (G7b/G7c) swap in a suffixed `## Assessment (…)`.
+function bugIntent(assessmentBody, heading = '## Assessment') {
   return `# Intent: fix null pointer crash
 
 ## Goal
@@ -293,7 +294,7 @@ Fix the crash when a user submits an empty form.
 | integration-surface | Clear | |
 | edge/failure | Clear | |
 
-## Assessment
+${heading}
 ${assessmentBody}
 `;
 }
@@ -351,6 +352,35 @@ check('assessment G7: two ## Assessment sections -> at-most-one violation', () =
   const v = run(intent, null);
   assert.strictEqual(v.length, 1, `expected exactly one violation, got:\n${v.join('\n')}`);
   assert.ok(has(v, '## Assessment sections'), `expected an at-most-one violation, got:\n${v.join('\n')}`);
+});
+
+// G7b: a stale exact `## Assessment` plus a SUFFIXED current one (`## Assessment (re-assessed)`).
+// Exact-match-only heading detection let this evade rule 15 entirely (count stayed 1) while drive's
+// `sed -n '/^## Assessment/,/^## /p'` range ENDED at the suffixed heading — so the stale `valid`
+// block was linted and the current `invalid` verdict was read by nobody. Must not lint clean.
+check('assessment G7b: exact stale + suffixed current heading -> violations (no silent bypass)', () => {
+  const intent = bugIntent(assessmentLines())
+    + `\n## Assessment (re-assessed)\n${assessmentLines({ verdict: 'invalid' })}\n`;
+  const v = run(intent, null);
+  assert.ok(v.length > 0, 'expected violations, got a clean pass (the proven bypass)');
+  assert.ok(has(v, '## Assessment sections'), `expected the at-most-one violation, got:\n${v.join('\n')}`);
+  assert.ok(has(v, 'malformed Assessment heading'), `expected a malformed-heading violation, got:\n${v.join('\n')}`);
+});
+
+// G7c: a LONE suffixed heading skipped all three Assessment rules — a bug INTENT with no verdict at
+// all passed exit 0. Now the heading is a violation AND the block under it is still field-linted.
+check('assessment G7c: lone suffixed heading w/ bad + missing fields -> violations, not clean', () => {
+  const v = run(bugIntent(assessmentLines({ verdict: 'bogus', route: null }), '## Assessment (round 2)'), null);
+  assert.ok(has(v, 'malformed Assessment heading'), `expected a malformed-heading violation, got:\n${v.join('\n')}`);
+  assert.ok(has(v, 'out-of-enum'), `expected the fields under it to still be linted, got:\n${v.join('\n')}`);
+  assert.ok(has(v, "missing field 'route'"), `expected the missing-field rule to still fire, got:\n${v.join('\n')}`);
+});
+
+// G7d: `## Assessments` (no word boundary) is a DIFFERENT section — not an Assessment heading, so a
+// non-bug INTENT carrying one stays clean (pins the prefix match to a word boundary, not startsWith).
+check('assessment G7d: "## Assessments" is not an Assessment heading -> clean', () => {
+  const v = run(GOLDEN_INTENT + '\n## Assessments\n\nsome unrelated prose\n', GOLDEN_ASSUMPTIONS);
+  assert.deepStrictEqual(v, [], `expected clean, got:\n${v.join('\n')}`);
 });
 
 // G8: non-bug INTENT (no ## Assessment section at all) -> zero new violations, and the pre-existing

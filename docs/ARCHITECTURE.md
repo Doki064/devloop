@@ -74,9 +74,9 @@ agents/ planner|implementer|verifier|doctor|reviewer.md + researcher.md (Phase 3
 hooks/ hooks.json + scripts/ (tdd-gate, heal-guard; Phase 5 adds readonly-paths + invariant hooks)
 scripts/ deterministic gate checks + tests (atomic-write, doctor-scan, replan-decision, intent-lint)
 ```
-**Per-target-project:** `CLAUDE.md · CONSTITUTION.md · ROADMAP.md (lean index: slug·status·goal·risk·depends[]·Boundary) · src/+tests/ · docs/ · .devloop/ (active, archive/) · specs/<slug>/ (SPEC durable · PLAN · INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS ephemeral · <stage>.done)`
+**Per-target-project:** `CLAUDE.md · CONSTITUTION.md · ROADMAP.md (lean index: slug·status·goal·risk·depends[]·Boundary) · src/+tests/ · docs/ · .devloop/ (active, archive/) · specs/<slug>/ (SPEC/IMPORT durable · PLAN · INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS ephemeral · <stage>.done)`
 
-Durability: DURABLE (accumulates) = SPEC + ROADMAP + CONSTITUTION. EPHEMERAL (archive on ship) = INTENT/RESEARCH/PLAN/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS. DERIVED (regen) = PROGRESS, trace matrix. Every project (devloop included) has CLAUDE.md → docs/ created on-demand per prune test.
+Durability: DURABLE (accumulates) = SPEC + IMPORT + ROADMAP + CONSTITUTION. EPHEMERAL (archive on ship) = INTENT/RESEARCH/PLAN/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS. DERIVED (regen) = PROGRESS, trace matrix. Every project (devloop included) has CLAUDE.md → docs/ created on-demand per prune test.
 
 ## Phased build roadmap
 MVP-first; each phase independently testable; implementation decisions deferred to the phase that needs them.
@@ -125,10 +125,10 @@ MVP-first; each phase independently testable; implementation decisions deferred 
 
   **Built (slice 1 — init bootstrap core):**
   - The `init` skill (`/devloop:init` — greenfield/brownfield classification with a deterministic floor + own-artifacts exclusion, never-clobber scaffold of ROADMAP.md + thin CONSTITUTION.md per writer-owned contracts at `skills/init/references/`, machine-state gitignore entries, always-committed `chore(init)` scaffold, no `.done` marker — artifact presence is the idempotency signal).
-  - `scripts/roadmap-lint.mjs` (six-column table, slug uniqueness, depends resolution, status ∈ active|planned|shipped, Boundary non-empty; header-only passes).
+  - `scripts/roadmap-lint.mjs` (six-column table, per-row exact-6-cell arity, slug non-empty, slug uniqueness, depends resolution, status ∈ active|planned|shipped, Boundary non-empty; header-only passes).
   - Spec's ROADMAP row minting + the **ROADMAP commit-ownership invariant** (init/spec/ship each commit their own scoped `chore` mutation immediately — an uncommitted tracked-file change is not doctor machine-noise).
   - Ship's pre-push `shipped` flip.
-  - Drive's bootstrap precondition (auto-runs init, hybrid-by-mode) and the **branch-before-spec reorder** (mint/artifacts/flip all reach the PR; the branch step keeps its always-run-regardless-of-entry property).
+  - Drive's bootstrap precondition (auto-runs init, hybrid-by-mode) and the **branch-before-spec reorder** (mint/artifacts/flip all reach the PR; the branch step keeps its always-run-regardless-of-entry property). `--from` runs branch before 0a, so import snapshots — previously the one artifact commit upstream of the branch — reach the PR too.
 
   **Built (slice 2 — brownfield LEARN pass + code-graph):**
   - The `learn` skill (`/devloop:learn` — repo-level, refreshable, greenfield clean no-op) + `learner` agent writing stamped regenerable `docs/learn/` reference docs (writer-owned contract `skills/learn/references/LEARN.md`: per-file stamped ownership — an unstamped file there is foreign, never touched; sha + path-prefix scope stamp; wholesale-rewrite lock-file model with the uncommitted-edit disclosure) and returning evidence-cited constitution proposals the skill merges under hybrid-by-mode authority (commit-ownership site four, `chore(learn)`, snapshot-delta restore on failure).
@@ -160,6 +160,7 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   - Spec reads that evidence, re-authors each source AC into a falsifiable EARS + check-tag criterion (never copied verbatim into SPEC), and writes the normative `## AC mapping` coverage table (`covered|narrowed|out-of-repo`, one row per source AC, none silently dropped).
   - A **drive step-2a safety gate** mirrors the bug-lane `## Assessment` anchored `grep -Eq` on that mapping and stops-and-surfaces before plan when any AC is `narrowed`/`out-of-repo` (spec does not prompt — the gate is the single surfacing point, so autonomous drive never silently assumes a dropped source AC), also stopping on a missing `## AC mapping` (false-STOP over silent-proceed).
   - New `IMPORT.md` artifact contract (`skills/discuss/references/`, two single-writer sections).
+  - **2a acknowledgment**: a stop's divergence is accepted via a whole-file-hash ack marker (`.devloop/<slug>.import-ack` = `git hash-object specs/<slug>/IMPORT.md`) — self-invalidating on any IMPORT.md change, swept on ship; and 2a fires on any run whose resume entry is plan or later (closing the positional-gate resume seam).
 
   **Built (slice 5a.2 — `planned` ROADMAP status):**
   - The roadmap-lint status enum gains `planned` (a slice carved out but not yet built) across `scripts/roadmap-lint.mjs` + its test + `skills/init/references/ROADMAP.md` (producer-agnostic contract, until 5a.3 names the minter) + this doc.
@@ -176,7 +177,7 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   **Built (slice 5a.4 — REGATE re-import of a revised source):**
   - `/devloop:drive <feature> --from <path>` on an already-imported slug (`IMPORT.md` present) re-imports a *revised* source, made **symmetric to the 5a.1 import flow** — a new drive **re-import re-entry** branch detects `--from` + existing IMPORT.md and invalidates the front-door + downstream markers (`rm -f discuss.done research.done spec.done plan.done implement.done .devloop/<slug>.heal-replan` — the two front-door markers **prepended** to the four the global re-gate clears, because the source itself changed; it forces discuss to re-run even from a mid-flight resume state, so a plain resume must omit `--from`).
   - Discuss **replaces `## Source` in place** under the `git diff --cached --quiet ||` empty-commit guard (an unchanged re-import no-ops).
-  - Spec **replaces `## AC mapping` in place** — the first re-spec over an existing mapping, and an appended duplicate would let drive's 2a `sed -n '/^## AC mapping/,/^## /p'` grep the stale prior section and silent-pass, so a new exactly-one-`## Source`-and-one-`## AC mapping` invariant is pinned in the contract + both writers (`grep -c … == 1` guards it).
+  - Spec **replaces `## AC mapping` in place** — the first re-spec over an existing mapping, and an appended duplicate would let drive's 2a `sed -n '/^## AC mapping/,/^## /p'` grep the stale prior section and silent-pass, so a new exactly-one-`## Source`-and-one-`## AC mapping` invariant is pinned in the contract + both writers, which replace their section in place — discipline **plus** drive 2a's exactly-one section-count backstop (reversed by user decision 2026-07-26, after an empirical probe proved the appended-duplicate silent-pass live).
 
   **The diff step was cut** (a user-confirmed reversal of the earlier "diff prior snapshot before overwrite" pin): re-import walks the revised source cold exactly like a fresh import, `enrich-never-clobber` dedups the questions, and the coverage-change→2a-stop path is carried entirely by spec re-reading the overwritten `## Source` — no automated diff step (git history is the durable inter-import diff).
 

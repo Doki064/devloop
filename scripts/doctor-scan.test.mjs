@@ -4,11 +4,13 @@
 // repair rule, the stale-pointer check, and both dirtyTree/committedMarkers git signals.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { doctorScan } from './doctor-scan.mjs';
+
+const SCRIPT = join(import.meta.dirname, 'doctor-scan.mjs');
 
 let fails = 0;
 function check(label, fn) {
@@ -473,6 +475,61 @@ await checkAsync('19. stale learn docs -> ISSUES in auto AND attended, never BLO
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
     if (stub) fs.rmSync(stub.dir, { recursive: true, force: true });
+  }
+});
+
+// 20. CLI --mode enum: an out-of-enum value (`Auto`, `bogus`, or a missing value) must be a usage
+//     error + exit 1, NEVER a scan. Before the guard it matched neither the `auto` nor the `attended`
+//     branch, silently downgrading this fixture's committed-marker BLOCK to CLEAN (`--mode auto` ->
+//     BLOCK vs `--mode Auto` -> CLEAN on the same bytes). Same fixture as check 8.
+check('20. CLI: bogus --mode -> usage error + exit 1 (never a silent CLEAN)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    touchMarker(work, 'foo', 'spec.done');
+    execFileSync('git', ['add', '-A'], { cwd: work });
+    execFileSync('git', ['commit', '-q', '-m', 'add marker'], { cwd: work });
+
+    const auto = spawnSync('node', [SCRIPT, 'foo', '--mode', 'auto'], { cwd: work, encoding: 'utf8' });
+    assert.strictEqual(auto.status, 0, `--mode auto: expected exit 0, got ${auto.status}\n${auto.stderr}`);
+    assert.ok(JSON.parse(auto.stdout).verdict === 'BLOCK', `--mode auto: expected BLOCK, got:\n${auto.stdout}`);
+
+    for (const bad of ['Auto', 'bogus']) {
+      const r = spawnSync('node', [SCRIPT, 'foo', '--mode', bad], { cwd: work, encoding: 'utf8' });
+      assert.strictEqual(r.status, 1, `--mode ${bad}: expected exit 1, got ${r.status}\n${r.stdout}`);
+      assert.ok(r.stderr.includes('usage:'), `--mode ${bad}: expected usage on stderr, got:\n${r.stderr}`);
+      assert.strictEqual(r.stdout.trim(), '', `--mode ${bad}: expected no scan output, got:\n${r.stdout}`);
+    }
+
+    const noValue = spawnSync('node', [SCRIPT, 'foo', '--mode'], { cwd: work, encoding: 'utf8' });
+    assert.strictEqual(noValue.status, 1, `--mode w/o value: expected exit 1, got ${noValue.status}`);
+    assert.ok(noValue.stderr.includes('usage:'), `--mode w/o value: expected usage, got:\n${noValue.stderr}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 21. CLI --mode absent -> unchanged default of 'attended' (the same committed-marker fixture reads
+//     ISSUES, not the auto BLOCK of check 20) — pins that the enum guard didn't change the default.
+check('21. CLI: --mode absent -> defaults to attended (ISSUES, not BLOCK)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    touchMarker(work, 'foo', 'spec.done');
+    execFileSync('git', ['add', '-A'], { cwd: work });
+    execFileSync('git', ['commit', '-q', '-m', 'add marker'], { cwd: work });
+
+    const r = spawnSync('node', [SCRIPT, 'foo'], { cwd: work, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, `expected exit 0, got ${r.status}\n${r.stderr}`);
+    const out = JSON.parse(r.stdout);
+    assert.strictEqual(out.verdict, 'ISSUES');
+    assert.ok(out.committedMarkers.includes('specs/foo/spec.done'), `expected the committed marker, got:\n${r.stdout}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
   }
 });
 

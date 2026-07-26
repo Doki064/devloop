@@ -179,6 +179,54 @@ check('rule 5: empty Boundary cell -> violation', () => {
   }
 });
 
+// ---- Rule 6: exactly six cells per data row ----
+
+check('rule 6: extra cell (stray | inside Boundary text) -> arity violation', () => {
+  const work = mkwork();
+  try {
+    // The positional destructure silently DROPS the 7th cell, so every other rule read clean while
+    // readers/renderers saw a truncated Boundary.
+    const p = writeRoadmap(
+      work,
+      `# Roadmap\n\n${HEADER}\n${SEP}\n| auth | active | login | med | [] | auth only | no RBAC |\n`
+    );
+    const v = lint(p);
+    assert.ok(has(v, '7 cells, expected 6'), `expected an arity violation, got:\n${v.join('\n')}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+check('rule 6: short row (five cells) -> arity violation', () => {
+  const work = mkwork();
+  try {
+    const p = writeRoadmap(
+      work,
+      `# Roadmap\n\n${HEADER}\n${SEP}\n| auth | active | login | med | [] |\n`
+    );
+    const v = lint(p);
+    assert.ok(has(v, '5 cells, expected 6'), `expected an arity violation, got:\n${v.join('\n')}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// ---- Rule 7: slug cell non-empty ----
+
+check('rule 7: empty slug cell -> violation (row would be unfindable by the status flips)', () => {
+  const work = mkwork();
+  try {
+    const p = writeRoadmap(
+      work,
+      `# Roadmap\n\n${HEADER}\n${SEP}\n|  | active | login | med | [] | auth only; no RBAC |\n`
+    );
+    const v = lint(p);
+    assert.ok(has(v, 'slug cell is empty'), `expected an empty-slug violation, got:\n${v.join('\n')}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
 // ---- Missing file ----
 
 check('missing file -> `missing file` violation (exit-1 class, not a clean pass)', () => {

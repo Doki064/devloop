@@ -3,10 +3,14 @@
 // family (skills/learn/references/LEARN.md contract). Standalone, not an intent-lint stage: like
 // roadmap-lint, this is root-level and featureless — no INTENT.md, no dirname-derived siblings.
 //
-// A `docs/learn/*.md` file is devloop-owned iff its FIRST line carries the stamp:
+// A `docs/learn/*.md` file is devloop-owned iff its FIRST line STARTS with the stamp opener:
 //   <!-- devloop-learn: sha=<40-hex-sha> scope=<space-separated path prefixes> -->
-// Files without the token anywhere in line 1 are FOREIGN — never touched, never stale, listed
-// informationally only (never-clobber; a brownfield repo may already have its own docs/learn/).
+// Anything else is FOREIGN — never touched, never stale, listed informationally only (never-clobber;
+// a brownfield repo may already have its own docs/learn/). Starts-with, not contains: it matches the
+// writer and both prose detectors (skills/learn/SKILL.md, skills/drive/SKILL.md), so a foreign doc
+// that merely MENTIONS devloop-learn in line 1 is never claimed and rewritten. An entry whose first
+// line can't be read at all (a directory named `*.md`, a dangling symlink, permissions) is foreign
+// too — the never-touch direction, and never a crash.
 //
 // Staleness rules (each independently fixture-tested):
 //   1. token present but stamp fails to parse (bad/missing 40-hex sha, empty scope) -> stale
@@ -32,8 +36,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const STAMP_TOKEN = 'devloop-learn';
-const STAMP_RE = /^<!--\s*devloop-learn:\s*sha=([0-9a-fA-F]{40})\s+scope=(.*?)\s*-->\s*$/;
+const STAMP_OPENER_RE = /^<!--\s*devloop-learn:/;
+const STAMP_RE =/^<!--\s*devloop-learn:\s*sha=([0-9a-fA-F]{40})\s+scope=(.*?)\s*-->\s*$/;
 
 // git emits forward slashes; normalize any backslashes so startsWith works cross-platform.
 function normalize(p) {
@@ -84,29 +88,27 @@ export function learnStale(cwd = process.cwd()) {
   for (const name of entries) {
     const absPath = path.join(learnDir, name);
     const relPath = normalize(path.join('docs', 'learn', name));
-    const firstLine = readFirstLine(absPath);
+    let firstLine;
+    try {
+      firstLine = readFirstLine(absPath);
+    } catch {
+      foreign.push(relPath); // unreadable entry (dir named *.md, dangling symlink, perms) -> foreign
+      continue;
+    }
 
-    if (!firstLine.includes(STAMP_TOKEN)) {
-      foreign.push(relPath); // ownership preamble: no token anywhere in line 1 -> foreign, never stale
+    if (!STAMP_OPENER_RE.test(firstLine)) {
+      foreign.push(relPath); // ownership preamble: line 1 doesn't OPEN with the stamp -> foreign, never stale
       continue;
     }
 
     const parsed = parseStamp(firstLine);
-    if (!parsed) {
-      docs.push({
-        file: relPath,
-        status: 'stale',
-        reason: 'no-stamp-parse',
-        evidence: `unparseable stamp line: ${firstLine}`,
-      });
-      continue;
-    }
-
-    const { sha, scope } = parsed;
 
     try {
-      // Rule 5: dirty working tree wins regardless of what the sha/drift checks below would say
-      // (a doc stamped with sha === HEAD but never committed must still read stale).
+      // Rule 5: dirty working tree wins regardless of what the parse/sha/drift checks below would
+      // say (a doc stamped with sha === HEAD but never committed must still read stale) — this
+      // runs BEFORE the parse-fail bail so a doc that is both dirty AND has a corrupt/unparseable
+      // stamp still reports 'uncommitted', never 'no-stamp-parse' (a downstream consumer treats
+      // no-stamp-parse as already-committed, which would be false for this edge).
       const porcelain = git(cwd, ['status', '--porcelain', '--', relPath]);
       if (porcelain) {
         docs.push({
@@ -117,6 +119,18 @@ export function learnStale(cwd = process.cwd()) {
         });
         continue;
       }
+
+      if (!parsed) {
+        docs.push({
+          file: relPath,
+          status: 'stale',
+          reason: 'no-stamp-parse',
+          evidence: `unparseable stamp line: ${firstLine}`,
+        });
+        continue;
+      }
+
+      const { sha, scope } = parsed;
 
       // Rule 2: stamp sha must resolve to a real commit.
       try {

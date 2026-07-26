@@ -1,10 +1,11 @@
 ---
 name: discuss
 description: This skill should be used when the user wants to clarify a feature's intent before speccing it in a devloop project — when they say "discuss this feature", "clarify the requirements", "what's unclear about X", "triage this feature", or when a feature idea is too vague to spec without guessing, or when a later pipeline stage surfaces a REGATE spec-invalidating discovery that must be folded back into intent. Records the surviving questions and their answers or assumptions in specs/<slug>/INTENT.md and ASSUMPTIONS.md; an `auto` token in the invocation selects autonomous mode (reversible assumptions instead of questions).
-argument-hint: "<feature-name> [auto]"
+argument-hint: "<feature-name> [auto] [--from <path>]"
 allowed-tools:
   - Read
   - Write
+  - Edit
   - Glob
   - Grep
   - Bash
@@ -64,7 +65,10 @@ to `constraints`, or `edge/failure` when the marker is clearly a failure-mode ga
 doesn't map cleanly); same filtering rules as any other candidate (step 3).
 
 **Write.** The same write step (Phase 1, step 4) also writes `specs/<slug>/IMPORT.md` `## Source` —
-the `--from` path plus a snapshot of the source content, exactly as read — regardless of the
+the `--from` path plus a snapshot of the source content, exactly as read **inside a fenced code
+block** so `## Source` contains no raw `^## ` lines (a source's own headings, unfenced, would end the
+section early and silently truncate it for every boundary-following reader — spec's re-authoring
+read, drive's 2a `sed` range, a later re-import's replace-in-place) — regardless of the
 all-Clear outcome. The snapshot is what a later re-import replaces; its prior value stays in git
 history as the durable inter-import diff (there is no automated diff step).
 
@@ -77,9 +81,22 @@ guarded so an unchanged re-import is a clean no-op rather than an empty-commit e
 specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m 'chore(<slug>): import
 snapshot'`.
 
+**Invalidate the stale consumers (re-import only).** After that commit, `rm -f
+specs/<slug>/research.done specs/<slug>/spec.done specs/<slug>/plan.done specs/<slug>/implement.done
+.devloop/<slug>.heal-replan .devloop/<slug>.plan-replan` — the downstream consumers of the evidence
+just overwritten, so a later plain `/devloop:drive <slug>` re-enters at research/spec and re-authors
+against the revised source instead of resuming past it onto the stale mapping. **Not**
+`discuss.done`: this is the stage running, and presence-only semantics stay correct for that resume.
+A fresh import (no prior `## Source`) removes nothing. Idempotent when drive drove this re-import —
+drive's own re-import re-entry clears the same markers before invoking this stage.
+
 **Degrade.** If the file doesn't parse as a recognized spec format, treat it as plain prose input —
 walk the six categories against the raw text as usual, and write no IMPORT.md (there is no
-structured source to snapshot).
+structured source to snapshot). **On a re-import** (a `## Source` already exists for this slug),
+the same parse failure instead **stops-and-surfaces the whole invocation** — no Phase 1, Phase 2, or
+Handoff runs: report that the revised source doesn't
+parse as a recognized spec format and that the existing snapshot is stale with respect to this failed
+re-import — never proceed to re-author from it, which would silently re-spec against the superseded v1.
 
 ## Phase 1 — triage (complete before any answering)
 

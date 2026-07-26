@@ -21,3 +21,4 @@ Built in phases; per-phase deliverables and the full roadmap live in `docs/ARCHI
 
 **Phase 4 (brownfield + multi-feature) is in progress on branch `phase4`:**
 - **Slice 1 — init bootstrap core** — `/devloop:init` (greenfield/brownfield classification, never-clobber ROADMAP/CONSTITUTION scaffold, contracts in `skills/init/references/`), `scripts/roadmap-lint.mjs`, spec ROADMAP-row minting + the ROADMAP commit-ownership invariant, ship's pre-push `shipped` flip, drive's bootstrap precondition + branch-before-spec reorder.
+- **Slice 2 — brownfield LEARN pass + code-graph** — `/devloop:learn` + the learner agent (stamped regenerable `docs/learn/` reference docs per `skills/learn/references/LEARN.md`, foreign-file never-clobber), `scripts/learn-stale.mjs`, doctor's `staleLearnDocs` advisory, drive's auto-refresh trigger, and planner/implementer code-graph discipline (codebase-memory-mcp with grep/read degrade).

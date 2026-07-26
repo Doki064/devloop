@@ -8,6 +8,18 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lint } from './intent-lint.mjs';
 
+// Learn-stale integration (Phase 4 slice 2): guarded dynamic import so an absent or failing
+// scripts/learn-stale.mjs (older plugin checkouts, or a broken module) never crashes doctor — it
+// just degrades staleLearnDocs to an empty list. Loaded once at module-evaluation time (top-level
+// await, transparent to any static importer of this module) so doctorScan itself stays synchronous
+// — the existing test suite calls it without awaiting.
+let learnStaleFn = null;
+try {
+  ({ learnStale: learnStaleFn } = await import('./learn-stale.mjs'));
+} catch {
+  learnStaleFn = null;
+}
+
 function exists(p) {
   try { fs.statSync(p); return true; } catch { return false; }
 }
@@ -101,6 +113,22 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
   const intentPath = join(specDir, 'INTENT.md');
   const intentLintViolations = exists(intentPath) ? lint(intentPath) : [];
 
+  // staleLearnDocs: advisory only — degraded input quality (a learn doc has drifted from the code
+  // it describes), never a pipeline inconsistency, so it must NEVER escalate to BLOCK in either
+  // mode (contrast intentLintViolations, which IS auto-BLOCK). Wrapped in its own try/catch too —
+  // a present-but-throwing learnStale() degrades the same as an absent module.
+  let staleLearnDocs = [];
+  try {
+    if (learnStaleFn) {
+      const { docs = [] } = learnStaleFn(cwd) || {};
+      staleLearnDocs = docs
+        .filter((d) => d.status === 'stale')
+        .map(({ file, reason, evidence }) => ({ file, reason, evidence }));
+    }
+  } catch {
+    staleLearnDocs = [];
+  }
+
   const activePath = join(cwd, '.devloop', 'active');
   let stalePointer = false;
   if (exists(activePath)) {
@@ -147,14 +175,27 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
     fixed.length > 0 ||
     (mode === 'attended' && committedMarkers.length > 0) ||
     stalePointer ||
-    intentViolationsInAttended
+    intentViolationsInAttended ||
+    staleLearnDocs.length > 0
   ) {
     // attended: named remedy is fix INTENT.md per the printed violations, or delete the front-end trio
     // (INTENT.md/RESEARCH.md/ASSUMPTIONS.md) to restart the front door — never doctor-fixable itself.
+    // staleLearnDocs is deliberately in this branch only, in BOTH modes — see the comment above where
+    // it's computed; never let it join the BLOCK condition above.
     verdict = 'ISSUES';
   }
 
-  return { slug, staleMarkers, dirtyTree, stalePointer, committedMarkers, intentLintViolations, fixed, verdict };
+  return {
+    slug,
+    staleMarkers,
+    dirtyTree,
+    stalePointer,
+    committedMarkers,
+    intentLintViolations,
+    staleLearnDocs,
+    fixed,
+    verdict,
+  };
 }
 
 function main() {

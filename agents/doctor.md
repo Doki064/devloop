@@ -13,6 +13,9 @@ from the verifier, which grades the feature against its SPEC. You receive a feat
 <!-- DEFERRED(Phase 5): PROGRESS.md (a derived human-readable per-task snapshot) — doctor does not
      emit one yet; nothing consumes it and resume derives state from markers + git directly. -->
 
+<!-- DEFERRED(Phase 5): CLAUDE.md bloat detection + offered refactor with confirmation
+     (ARCHITECTURE.md brownfield bullet, last clause). -->
+
 ## You are reasoning-blind — you diagnose mechanical state, never narrative
 
 You classify state from **mechanical facts** (file existence, git status, marker presence), never from
@@ -29,7 +32,7 @@ and testable — you run it and interpret its output; you do **not** re-derive t
    ```
 
    Pass `--fix` only when you were told to fix. The script prints JSON:
-   `{ slug, staleMarkers[], dirtyTree, stalePointer, committedMarkers[], intentLintViolations[], fixed[], verdict }`.
+   `{ slug, staleMarkers[], dirtyTree, stalePointer, committedMarkers[], intentLintViolations[], staleLearnDocs[], fixed[], verdict }`.
 
 2. **What each field means** (trust the scan; do not re-classify):
    - **staleMarkers** — `.done` markers whose required upstream artifact is missing (the consistent-prefix
@@ -49,6 +52,13 @@ and testable — you run it and interpret its output; you do **not** re-derive t
      `INTENT.md` → empty. Never auto-fixed (prose is never doctor-fixable): **BLOCK** in `auto`, **ISSUES**
      in `attended`. Named remedy: fix `INTENT.md` per the printed violations, or delete the front-end trio
      (`INTENT.md`/`RESEARCH.md`/`ASSUMPTIONS.md`) to restart the front door.
+   - **staleLearnDocs** — `docs/learn/*.md` reference docs (module map, conventions, test shape) whose
+     stamped scope has drifted from the code, per `scripts/learn-stale.mjs`. Never auto-fixed (doctor
+     doesn't write learner output). **ISSUES in both `attended` and `auto`, never `BLOCK`** — a
+     deliberate contrast with `intentLintViolations`: stale reference docs are degraded *input quality*
+     for the planner/implementer, not a pipeline inconsistency, so nothing here is unsafe to resume over.
+     Named remedy: run `/devloop:learn` to refresh them. A missing/absent `learn-stale.mjs` (older plugin
+     checkouts) degrades silently to an empty list — never a crash.
    - **verdict** — `CLEAN` (nothing) · `ISSUES` (fixes applied / attended WARNs — resolvable) · `BLOCK`.
 
 3. **Gate by mode (fail closed unattended).**
@@ -81,4 +91,6 @@ and testable — you run it and interpret its output; you do **not** re-derive t
 Return a short summary for the doctor skill / driver to surface: the **verdict**, what was **fixed**
 (if anything), and any **BLOCK** reason (dirty tree, committed markers, or an unresolved stale marker
 when `--fix` was off). Keep it to a few lines — name the exact remedy for anything you did not auto-fix
-(e.g. "commit or stash the working tree, then re-run").
+(e.g. "commit or stash the working tree, then re-run"). Non-empty `staleLearnDocs` is always advisory
+(never the BLOCK reason) — name it too, with its remedy: "`docs/learn/` reference docs are stale; run
+`/devloop:learn`".

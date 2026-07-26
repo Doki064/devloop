@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { doctorScan } from './doctor-scan.mjs';
 
 let fails = 0;
@@ -18,6 +19,32 @@ function check(label, fn) {
     console.log(`FAIL : ${label} — ${e.message}`);
     fails++;
   }
+}
+
+async function checkAsync(label, fn) {
+  try {
+    await fn();
+    console.log(`ok   : ${label}`);
+  } catch (e) {
+    console.log(`FAIL : ${label} — ${e.message}`);
+    fails++;
+  }
+}
+
+let stubCounter = 0;
+// Phase-4-slice-2 staleLearnDocs fixtures need doctor-scan.mjs's top-level `import('./learn-stale.mjs')`
+// to resolve to a stub — that import is relative to doctor-scan.mjs's OWN directory (scripts/), not cwd,
+// and the real scripts/learn-stale.mjs may not exist yet in this working copy (a separate builder's
+// slice). So: copy doctor-scan.mjs + its intent-lint.mjs dependency (node-builtins-only, safe to copy)
+// into an isolated tmpdir alongside a stub learn-stale.mjs, then import THAT copy — exercises the
+// "module present, returns stale docs" branch without ever writing into the real scripts/ dir.
+async function loadStubbedDoctorScan(learnStaleSource) {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'doctorscan-stub-'));
+  fs.copyFileSync(join(import.meta.dirname, 'doctor-scan.mjs'), join(dir, 'doctor-scan.mjs'));
+  fs.copyFileSync(join(import.meta.dirname, 'intent-lint.mjs'), join(dir, 'intent-lint.mjs'));
+  fs.writeFileSync(join(dir, 'learn-stale.mjs'), learnStaleSource);
+  const mod = await import(`${pathToFileURL(join(dir, 'doctor-scan.mjs')).href}?stub=${stubCounter++}`);
+  return { doctorScan: mod.doctorScan, dir };
 }
 
 function mkwork() {
@@ -394,6 +421,58 @@ check('17. committed discuss.done -> surfaces as a committed marker like any oth
     assert.strictEqual(scan.verdict, 'ISSUES');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 18. Phase-4 slice 2: no scripts/learn-stale.mjs in this working copy (may not exist yet — a
+//     separate builder's slice) -> staleLearnDocs stays [] and every pre-existing field/verdict is
+//     unchanged from the pre-integration scan (guards the "missing module never crashes doctor" degrade).
+check('18. no docs/learn module -> staleLearnDocs [], verdict/fields unchanged', () => {
+  const work = mkwork();
+  try {
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.staleLearnDocs, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+    assert.deepStrictEqual(scan.staleMarkers, []);
+    assert.strictEqual(scan.dirtyTree, false);
+    assert.strictEqual(scan.stalePointer, false);
+    assert.deepStrictEqual(scan.committedMarkers, []);
+    assert.deepStrictEqual(scan.intentLintViolations, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 19. Phase-4 slice 2: stale learn docs -> ISSUES in BOTH modes, NEVER BLOCK (the explicit contrast
+//     with intentLintViolations, which IS auto-BLOCK — check 13). A fresh-status doc in the same
+//     learnStale() result must NOT appear in staleLearnDocs (only 'stale' entries are surfaced).
+await checkAsync('19. stale learn docs -> ISSUES in auto AND attended, never BLOCK', async () => {
+  const work = mkwork();
+  let stub;
+  try {
+    stub = await loadStubbedDoctorScan(`
+      export function learnStale(cwd) {
+        return {
+          docs: [
+            { file: 'docs/learn/OVERVIEW.md', status: 'stale', reason: 'drift', evidence: 'src/foo.js modified since sha' },
+            { file: 'docs/learn/CONVENTIONS.md', status: 'fresh', reason: null, evidence: null },
+          ],
+          foreign: [],
+        };
+      }
+    `);
+    const auto = stub.doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.deepStrictEqual(auto.staleLearnDocs, [
+      { file: 'docs/learn/OVERVIEW.md', reason: 'drift', evidence: 'src/foo.js modified since sha' },
+    ]);
+    assert.strictEqual(auto.verdict, 'ISSUES'); // NEVER BLOCK, even in auto mode
+
+    const attended = stub.doctorScan('foo', { cwd: work, mode: 'attended' });
+    assert.strictEqual(attended.staleLearnDocs.length, 1);
+    assert.strictEqual(attended.verdict, 'ISSUES');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+    if (stub) fs.rmSync(stub.dir, { recursive: true, force: true });
   }
 });
 

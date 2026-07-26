@@ -18,3 +18,6 @@ Built in phases; per-phase deliverables and the full roadmap live in `docs/ARCHI
 - **Phase 2** — the `drive` orchestrator (`/devloop:drive <feature>`), the self-heal loop, the resume core (`.done` markers + `.devloop/active`), **doctor** (pipeline-health diagnostic), and the plan-review→re-plan loop.
 - **Phase 3** — the uncertainty-gated `discuss`/`research` front-end, mid-pipeline blast-radius re-gating (`REGATE`), and the drive integration wiring both through the pipeline.
 - **Phase 3.5** — a modernization + hardening batch (artifact-contract split, commands→skills migration) plus riders (reverse-trace audit, plan-exit coverage lint, INTENT decisions ledger, heal-exhaustion escalation, research spikes), merged as PR #15.
+
+**Phase 4 (brownfield + multi-feature) is in progress on branch `phase4`:**
+- **Slice 1 — init bootstrap core** — `/devloop:init` (greenfield/brownfield classification, never-clobber ROADMAP/CONSTITUTION scaffold, contracts in `skills/init/references/`), `scripts/roadmap-lint.mjs`, spec ROADMAP-row minting + the ROADMAP commit-ownership invariant, ship's pre-push `shipped` flip, drive's bootstrap precondition + branch-before-spec reorder.

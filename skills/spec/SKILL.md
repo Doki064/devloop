@@ -34,9 +34,16 @@ only what informs this feature, never the whole project:
   surfaces the whole file for human confirmation later).
 - `CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
 - `ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
-  **depends[]** (upstream features whose SPECs constrain this one). Treat these as given; ask the
-  user only to fill what the roadmap leaves open.
-  <!-- DEFERRED(Phase 4): creating/updating this feature's ROADMAP row (risk/depends/Boundary) is a multi-feature concern; for now a missing row just means asking the user for the boundary. -->
+  **depends[]** (upstream features whose SPECs constrain this one). Row exists → treat these as
+  given, ask the user only to fill what the roadmap leaves open. Row absent → **mint** it per
+  `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`: `slug` from this feature, `status=active`,
+  `goal` = the SPEC Goal one-liner (Process step 1 — so the row is written and committed in Output,
+  after the Goal is established, not during input gathering), `risk` = author judgment (low/med/high), `depends`
+  from INTENT/known rows (`[]` default), `Boundary` = the same user/INTENT ask that exists today — now
+  recorded durably instead of asked-and-discarded. A later **revision** that changes Goal or Boundary
+  updates the row via the same write path. ROADMAP.md absent (standalone spec on an un-inited repo) →
+  today's behavior, ask for the boundary — spec never creates the file; init is the only file creator,
+  spec only appends/updates rows.
 - `specs/<slug>/SPEC.md` if it already exists — never silently overwrite a contract. Ask whether to
   **revise or replace** only while no downstream consumer exists (no `specs/<slug>/PLAN.md` and no
   implementation commits for the slug). Once downstream artifacts trace to `AC-N`s, **revise — never
@@ -121,6 +128,17 @@ or fix the printed violations and re-run. This is the mechanical half of the DoD
 Q-join: an INTENT question resolved nowhere (no Answer, no RESEARCH Finding, no ASSUMPTIONS
 entry) must be carried into this SPEC as a `[NEEDS CLARIFICATION: … (Q<N>)]` entry or a `manual`
 AC citing its `Q<N>`. No INTENT.md → skip the command (nothing to join).
+
+**After any ROADMAP mint or update**, run
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md` — exit 0, or fix the printed
+violation and re-run. Then commit the row, scoped: `git add ROADMAP.md && git diff --cached
+--quiet || git commit -m "chore(<slug>): mint/update ROADMAP row"` — the guard makes a no-change
+re-run (e.g. a re-gate re-spec with unchanged Goal/Boundary) a no-op instead of an empty-commit
+error (drive's artifact-commit idiom). This is the **ROADMAP
+commit-ownership invariant**: whoever mutates the row commits it immediately — an uncommitted
+tracked-file mutation is not doctor machine-noise the way an untracked `.done` marker is, and
+would otherwise wedge an unattended resume. Standalone (no driver): interactive by definition, so
+ask before this commit; declined → report the uncommitted mutation and leave it to the user.
 
 ## Handoff
 

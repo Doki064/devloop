@@ -270,6 +270,98 @@ check('edge b: missing ASSUMPTIONS.md + valid INTENT -> clean', () => {
 });
 
 // ============================================================================
+// ## Assessment (bug-lane C5): presence+enum, at-most-one, blast-radius evidence
+// ============================================================================
+
+const ASSESSMENT_FIELDS = ['verdict', 'severity', 'confidence', 'blast-radius', 'route'];
+
+// A minimal, coverage-clear bug INTENT with NO ## Questions/## Answers (a bug always writes INTENT,
+// but may have no open questions — G6b) plus the given ## Assessment body.
+function bugIntent(assessmentBody) {
+  return `# Intent: fix null pointer crash
+
+## Goal
+Fix the crash when a user submits an empty form.
+
+## Coverage
+| category | status | note |
+|----------|--------|------|
+| goal | Clear | |
+| scope | Clear | |
+| success-criteria | Clear | |
+| constraints | Clear | |
+| integration-surface | Clear | |
+| edge/failure | Clear | |
+
+## Assessment
+${assessmentBody}
+`;
+}
+
+// Builds the five `- **field:** value` lines. `overrides[field] = null` omits that field's line
+// entirely (G6c); any other override string replaces its value (G6/G6d/G6e).
+function assessmentLines(overrides = {}) {
+  const base = {
+    verdict: 'valid',
+    severity: 'high',
+    confidence: 'high',
+    'blast-radius': 'zero — no callers outside skills/discuss/',
+    route: 'pipeline',
+  };
+  const merged = { ...base, ...overrides };
+  return ASSESSMENT_FIELDS.filter((f) => merged[f] !== null).map((f) => `- **${f}:** ${merged[f]}`).join('\n');
+}
+
+// G6f: a well-formed Assessment (all five fields, blast-radius: zero — <evidence>, no ## Questions)
+// must PASS. Doubles as G6b (no ## Questions is legal on a bug INTENT).
+check('assessment G6f: well-formed Assessment (no ## Questions) -> clean (PASS)', () => {
+  const v = run(bugIntent(assessmentLines()), null);
+  assert.deepStrictEqual(v, [], `expected clean, got:\n${v.join('\n')}`);
+});
+
+// G6 / G6c: one bad-enum + one omitted-field fixture per field (5 each).
+for (const field of ASSESSMENT_FIELDS) {
+  check(`assessment G6: '${field}' bad enum value -> violation`, () => {
+    const v = run(bugIntent(assessmentLines({ [field]: 'bogus' })), null);
+    assert.ok(has(v, field) && has(v, 'out-of-enum'), `expected an out-of-enum violation for ${field}, got:\n${v.join('\n')}`);
+  });
+
+  check(`assessment G6c: '${field}' field omitted -> violation`, () => {
+    const v = run(bugIntent(assessmentLines({ [field]: null })), null);
+    assert.ok(has(v, field) && has(v, 'missing field'), `expected a missing-field violation for ${field}, got:\n${v.join('\n')}`);
+  });
+}
+
+// G6d: blast-radius `wider` with no ` — <evidence>` clause -> violation.
+check('assessment G6d: blast-radius "wider" with no evidence -> violation', () => {
+  const v = run(bugIntent(assessmentLines({ 'blast-radius': 'wider' })), null);
+  assert.ok(has(v, 'blast-radius') && has(v, 'clause'), `expected a blast-radius evidence violation, got:\n${v.join('\n')}`);
+});
+
+// G6e: blast-radius `zero` with no ` — <evidence>` clause -> violation. Distinct from G6c (which
+// removes the whole line): the field is present and in-enum, only the evidence clause is missing.
+check('assessment G6e: blast-radius "zero" with no evidence -> violation', () => {
+  const v = run(bugIntent(assessmentLines({ 'blast-radius': 'zero' })), null);
+  assert.ok(has(v, 'blast-radius') && has(v, 'clause'), `expected a blast-radius evidence violation, got:\n${v.join('\n')}`);
+});
+
+// G7: two ## Assessment sections -> at-most-one violation (enforces C2's replace semantics).
+check('assessment G7: two ## Assessment sections -> at-most-one violation', () => {
+  const intent = bugIntent(assessmentLines()) + `\n## Assessment\n${assessmentLines()}\n`;
+  const v = run(intent, null);
+  assert.strictEqual(v.length, 1, `expected exactly one violation, got:\n${v.join('\n')}`);
+  assert.ok(has(v, '## Assessment sections'), `expected an at-most-one violation, got:\n${v.join('\n')}`);
+});
+
+// G8: non-bug INTENT (no ## Assessment section at all) -> zero new violations, and the pre-existing
+// golden pair (which carries no ## Assessment) still lints clean — "byte-identical to today".
+check('assessment G8: INTENT with no ## Assessment -> zero new violations', () => {
+  assert.ok(!GOLDEN_INTENT.includes('## Assessment'), 'golden INTENT must not carry ## Assessment');
+  const v = run(GOLDEN_INTENT, GOLDEN_ASSUMPTIONS);
+  assert.deepStrictEqual(v, [], `expected clean (no Assessment section), got:\n${v.join('\n')}`);
+});
+
+// ============================================================================
 // RESEARCH.md sibling rules + stage-gated Q-joins
 // ============================================================================
 

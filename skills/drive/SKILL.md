@@ -161,7 +161,27 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     adds no second gate on the way in, only the artifact gate on the way out. **Gate:** if
     `specs/<slug>/INTENT.md` exists, `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs
     specs/<slug>/INTENT.md` must exit 0 — otherwise **stop** and surface the printed violations.
-    INTENT absent is the valid all-Clear skip, not a failure. **On pass, drop the marker:** `date -u
+    INTENT absent is the valid all-Clear skip, not a failure.
+
+    **Bug-lane stop.** A bug report is an ordinary feature whose INTENT happens to carry an
+    `## Assessment` block (`skills/discuss/references/INTENT.md`) — no new step, no reordering. When
+    `specs/<slug>/INTENT.md` carries that section, check it section-scoped, the same pattern as 0b's
+    owed check below: `sed -n '/^## Assessment/,/^## /p' specs/<slug>/INTENT.md | grep -Eq
+    '^[[:space:]]*-[[:space:]]+\*\*verdict:\*\*[[:space:]]*invalid|^[[:space:]]*-[[:space:]]+\*\*confidence:\*\*[[:space:]]*low'`.
+    A hit → **stop and report**, here, **before the marker drop below and before drive's step-1
+    branch** — zero fix commits, no branch. **Unconditional in both modes:** `route:` is *recorded
+    only* — even `route: inline` still executes this pipeline path this slice, drive is never wired to
+    branch on it — so with one-way routing there is no route to be conservative about, and no
+    interactive override for a `low`-confidence stop: re-invoke discuss with more information instead.
+    Autonomous surfaces the stop via the **Stop report** below, naming the stage (`discuss`) and the
+    Assessment reason (the `verdict`/`confidence` value that tripped it). **Do not drop
+    `discuss.done` on this path** — the marker asserts "requirement evaluated", and a re-drive must
+    re-enter 0a and re-assess rather than resume past it straight into research with the block never
+    re-checked (resume-entry skips a stage solely on its marker's presence, `:119-127` above). Any
+    other Assessment (`valid`/`likely-valid-needs-repro` at `med`/`high` confidence) is a no-op here:
+    fall through to the marker drop and drive's normal sequence, unchanged.
+
+    **On pass, drop the marker:** `date -u
     +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
     specs/<slug>/discuss.done --once` (nonzero → warn, don't stop). *(Skipped entirely when resuming
     past discuss; the global re-gate below re-runs this gate on a re-entry.)*

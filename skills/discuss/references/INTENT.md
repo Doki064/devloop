@@ -6,10 +6,12 @@ Decisions, or, autonomous, writes ASSUMPTIONS. Research writes RESEARCH. Resolut
 Q-id join (terminal check: the SPEC DoD) — no status fields, single writer per section.
 
 - **Purpose:** the feature's front door — goal + uncertainty coverage + the open-question ledger
-  that gates and bounds discuss/research. The list is the signal, not a vibe.
+  that gates and bounds discuss/research, plus a read-only bug assessment when the report is a bug.
+  The list is the signal, not a vibe.
 - **Location:** `specs/<slug>/INTENT.md` · **Durability:** EPHEMERAL (archived on ship).
-- **Writers:** triage seeds Goal/Coverage/Questions; discuss appends Answers and Decisions (a
-  determined mid-pipeline correction may seed its Answer in the same triage write — see the discuss
+- **Writers:** triage seeds Goal/Coverage/Questions, and `## Assessment` on a recognized bug report
+  (single writer; replaced whole on re-assessment — see below); discuss appends Answers and Decisions
+  (a determined mid-pipeline correction may seed its Answer in the same triage write — see the discuss
   skill's re-gate path). Absent file = all-Clear (front-end skipped).
 
 ```markdown
@@ -41,6 +43,26 @@ Q-id join (terminal check: the SPEC DoD) — no status fields, single writer per
 - **D1**: exports run as an async job, not inline — reuses the report queue; keeps request latency bounded.
 ```
 
+On a recognized bug report, triage additionally writes:
+
+```markdown
+## Assessment
+- **verdict:** valid | likely-valid-needs-repro | invalid
+- **severity:** low | med | high            <!-- recorded; nothing routes on it -->
+- **confidence:** low | med | high           <!-- root-cause confidence -->
+- **blast-radius:** zero | wider — <evidence>   <!-- the ` — <evidence>` clause is REQUIRED for BOTH values -->
+- **route:** inline | pipeline               <!-- RECORDED ONLY; drive always runs pipeline -->
+```
+
+Single writer: triage. **The block is REPLACED whole on re-assessment, never appended** — it is
+current state, not a ledger, the deliberate opposite of `Q<N>`/`D<N>`. Absent section = not a bug =
+today's behavior unchanged.
+
+> Stated exception to discuss's "re-invocation enriches, never clobbers" rule
+> (`skills/discuss/SKILL.md:28-30`): appending would write a **second** `## Assessment` heading, and
+> intent-lint validates only the first section it finds under a heading, leaving a reader looking at
+> a stale block. Enforced by the lint's at-most-one-`## Assessment` rule.
+
 Question fields: stable `Q<N>` (never reused/renumbered) · `[category]` from the coverage taxonomy ·
 `route=user|research` (assume-route questions become ASSUMPTIONS entries instead, per triage filter) ·
 `affects=<named downstream artifact>` (a section suffix like `SPEC.AC` is allowed for precision; no
@@ -65,3 +87,7 @@ rule (only dup-AC corrupts covers=/TDD targeting).
 - [ ] Every `## Answers` entry references a real `Q<N>`.
 - [ ] Every `## Decisions` entry has a stable `D<N>` and a ` — ` rationale; append-only, never renumbered (the D-join is byte-checked; the rationale clause is author-checked).
 - [ ] Every `D<N>` appears as a token in SPEC.md or PLAN.md (byte-checked: `intent-lint … stage=plan`).
+- [ ] At most one `## Assessment` section.
+- [ ] Every `## Assessment` carries all five fields (`verdict`, `severity`, `confidence`,
+      `blast-radius`, `route`) with in-enum values.
+- [ ] `blast-radius` carries its ` — <evidence>` clause for both `zero` and `wider`.

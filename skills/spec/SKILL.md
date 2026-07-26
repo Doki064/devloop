@@ -81,6 +81,30 @@ only what informs this feature, never the whole project:
    illustrative, not normative — the EARS statement stays the contract; the example is the
    first test case the implementer writes.
 
+   On **first** authoring (or a contract **Replace**) of a SPEC whose INTENT carries an
+   `## Assessment`, author a **single `AC-1`** in EARS stating the **corrected** behavior under the
+   reproduction conditions — the *Unwanted behavior* shape `IF <repro condition> THEN THE SYSTEM
+   SHALL <correct response>` (see `skills/spec/references/SPEC.md` Unwanted-behavior shape) — tagged
+   **`truth`**. A bug `AC-1` is ambiguous by construction (the EARS sentence names the fault condition
+   but not the triggering input or the observable that proves the fix), so it takes the contract's
+   `e.g.` sub-line: a concrete repro input → expected observable outcome. Everything else the report
+   mentions or the completeness sweep surfaces goes under `## Out of scope` **with its one-line
+   reason**; `## In scope` states the single fix. A later **revision** (including a re-gate re-spec)
+   follows the normal Revision rules — amend `AC-1` in place, or add `AC-2+` when a re-gate genuinely
+   widens the bug.
+
+   **`AC-1` states the fix, never the bug.** EARS' `SHALL` is the *required* response, so stating the
+   reproduction itself ("WHEN `<repro>` THE SYSTEM SHALL `<crash>`") would make the crash the
+   contract: the `[tdd]` task's RED test would assert the buggy behavior, GREEN would be reached by
+   *keeping* the bug, and the real fix would trip verify's gating `contradicts` class
+   (`agents/verifier.md:79-83`) for violating its own SPEC. Stating the corrected behavior instead is
+   what makes RED-then-GREEN track the fix.
+
+   Scoped to **first authoring and Replace only** — never a revision — so the rule cannot forbid the
+   amend-in-place or `AC-2+` add that a `spec-invalidating` re-gate legitimately needs; a timeless
+   reading would still apply on a re-gate re-spec (discuss's re-entry *replaces* the Assessment, not
+   removes it) and wrongly block the widening.
+
 3. **Assign a stable criterion ID** to each (`AC-1`, `AC-2`, …). Plan, implement, and verify
    reference these IDs to build the trace matrix (criterion ↔ test). Never reuse or renumber an ID
    once assigned.

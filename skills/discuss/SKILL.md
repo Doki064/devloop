@@ -49,7 +49,37 @@ detection is never biased by the effort of answering.
    sharp reviewer say is unspecified here?"* and mark it Clear, Partial, or Missing. Draft a
    candidate question for every gap.
 
-2. **Filter the candidates**, recording per category what dropped each casualty:
+2. **Recognize and assess a bug report.** If the report is a stack trace, "X is broken/fails/
+   crashes", "fix this bug", or otherwise names failing or incorrect behavior to correct — not a new
+   capability — triage additionally runs a **read-only assessment**: no edits, no fix attempt of any
+   kind. Determine the five `## Assessment` fields (schema and field meanings:
+   `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/INTENT.md`):
+   - **verdict** (`valid` / `likely-valid-needs-repro` / `invalid`) and **confidence** (root-cause
+     confidence: `low` / `med` / `high`) drive the routing table below.
+   - **severity** (`low` / `med` / `high`) and **blast-radius** (`zero` / `wider`, each with a
+     required ` — <evidence>` clause) are **recorded only — nothing routes on either.**
+     Blast-radius evidence is ordinary agent judgment reached with the `Grep`/`Read` tools discuss
+     already has; this slice grants no new MCP/code-graph tool for it.
+   - **route** (`inline` / `pipeline`) records what a two-way lane would have chosen. **Recorded
+     only**: a bug always takes the pipeline path this slice (inline execution is deferred) — never
+     wire this field to an actual branch.
+
+   | verdict | confidence | outcome |
+   |---|---|---|
+   | `invalid` | any | stop + report; no fix, no commits, no branch |
+   | any | `low` | stop + report; root cause not understood |
+   | `likely-valid-needs-repro` | `med` / `high` | pipeline path |
+   | `valid` | `med` | pipeline path (conservative) |
+   | `valid` | `high` | pipeline path (inline is deferred this slice; `route:` may record `inline`, but the pipeline still runs) |
+
+   The outcome column is executed by **drive**, which reads the written Assessment and decides
+   whether to stop or continue its normal sequence — not by discuss itself. **Standalone
+   `/devloop:discuss` on a bug never executes an outcome**: once the Assessment is written (step 4
+   below) it reports the recorded verdict/confidence/severity/blast-radius/route and stops there —
+   it does not run Phase 2 and does not hand off to spec/research the way it does for an ordinary
+   feature. Only drive consumes `route:` and this table.
+
+3. **Filter the candidates**, recording per category what dropped each casualty:
    - **Answerability** — keep `route=user` only for questions the user plausibly can answer from
      intent; questions needing investigation get `route=research`; otherwise assume.
    - **Blocklist** — never ask: stack/tooling choices CONSTITUTION or ROADMAP already pins;
@@ -65,12 +95,18 @@ detection is never biased by the effort of answering.
    `route=user|research` · `affects=` · `split="<reading A> vs <reading B>"` · `[irreversible]`
    when reverting a wrong default would be expensive.
 
-3. **Write (or skip).** Three outcomes:
+4. **Write (or skip).** Four outcomes:
    - **All six categories Clear** → write **nothing**; report "intent clear — proceed to spec".
    - **Gaps found but every candidate filtered or assumed** → still write INTENT — the
      Partial/Missing coverage rows with their drop-notes, plus any ASSUMPTIONS entries — with no
      Q&A round. The coverage record is the point; all-filtered is not all-Clear.
    - **Questions survived** → write INTENT (Goal, Coverage, Questions) now, before any answering.
+   - **A recognized bug (step 2)** → INTENT.md is **always** written — Goal, Coverage, and
+     `## Assessment` — even when all six categories are Clear; this overrides the "write nothing"
+     outcome above, because the assessment record is the point. `## Questions` is included only if
+     candidates actually survived filtering, same as any feature. On re-assessment, `## Assessment`
+     is **replaced whole, never appended** — the one exception to this file's "re-invocation
+     enriches, never clobbers" rule (Inputs, above); see the INTENT.md contract for why.
 
    **Record decisions.** A choice that is *settled* — not open — lands as a `## Decisions` `D<N>`
    entry (the decision + a one-line rationale), append-only, IDs never reused. This includes a
@@ -105,9 +141,14 @@ detection is never biased by the effort of answering.
      landing is the **Coverage drop-note carrying the fact + evidence**, and the handoff routes to spec
      revision (spec reads the whole INTENT, Coverage included).
 
-4. **Self-check after every write:**
+5. **Self-check after every write:**
    `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md` — exit 0 or fix the
-   printed violations and re-run before moving on.
+   printed violations and re-run before moving on. This also covers the `## Assessment` write for a
+   recognized bug.
+
+**A recognized bug (step 2) stops here.** Standalone `/devloop:discuss` on a bug does not proceed to
+Phase 2 or the Handoff below — it reports the recorded Assessment and stops (only drive continues
+the pipeline for it, per the outcome table in step 2).
 
 ## Phase 2 — resolve the route=user questions
 

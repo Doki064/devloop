@@ -31,8 +31,8 @@ const GIT_STDIO = ['ignore', 'pipe', 'pipe'];
 
 // devloop's own in-flight state is NOT the user's dirty tree. During a mid-pipeline resume the pipeline
 // artifacts (`specs/<slug>/SPEC.md`, `PLAN.md`, …) are still untracked (drive commits them only at its
-// last step, after verify) and so are the `.done` markers + `.devloop/` machine state (gitignoring them
-// is init's job, not yet wired). `git status` always lists all of these, so counting them would BLOCK
+// last step, after verify) and so are the `.done` markers + `.devloop/` machine state (init has
+// gitignored both since Phase 4 slice 1). `git status` always lists all of these, so counting them would BLOCK
 // every resume — the very artifacts/markers a resume needs would trip the dirty-tree guard. So drop
 // untracked lines under `specs/` and `.devloop/`; any USER change (untracked file elsewhere, or ANY
 // tracked modification/deletion — including to a committed artifact) still marks the tree dirty.

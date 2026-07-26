@@ -24,6 +24,9 @@ context is genuinely the whole artifact set.
   downstream read — no filler words, no restated context, no narrative prose. Every line must change
   what a consumer (planner/implementer/verifier/human) does; if a line could be deleted without
   changing consumer behavior, delete it.
+- **Ephemerals archive on ship.** EPHEMERAL artifacts sweep to `.devloop/archive/<slug>/<timestamp>/`
+  (machine-local, gitignored) after a successful push; git-tracked copies are never removed. A
+  CONSTITUTION `Process docs: keep` principle opts a project out (kept committed, never swept).
 
 ## Contract index
 Each contract lives with its writer stage; consumers reference the specific file(s) they read/write.

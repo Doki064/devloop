@@ -125,6 +125,11 @@ write-once `specs/<slug>/<stage>.done` marker (via the same helper) as its gate 
 just because its marker happens to be present: markers are best-effort, so a lost earlier marker can
 leave a non-monotonic set (e.g. `spec.done` missing but `plan.done` present); re-running from `entry`
 regenerates the downstream artifacts and never runs a stage against a now-stale upstream one.
+**Revision-cycle disclosure:** if `specs/<slug>/ship.done` exists and none of the five pipeline
+markers are present, entry still computes to `discuss` as above — no gate, no refusal, no new logic —
+but report it as a revision, not a fresh run: "previously shipped — starting a revision cycle over the
+existing SPEC" (a post-archive feature has only `SPEC.md` + `ship.done` left under `specs/<slug>/`, and
+discuss/spec's revise-not-replace rules take over from there).
 **Marker semantics — a stated asymmetry:** `discuss.done`/`research.done` are **evaluation markers**
 — they assert the stage's requirement was *evaluated and satisfied* at that point, **not** that an
 artifact exists (an absent INTENT.md is the legitimate all-Clear state); spec/plan/implement markers
@@ -398,12 +403,26 @@ report (same prose rule as above):
 7. **Commit the process artifacts** (before handing off to ship). spec/plan write inline and the
    implementer commits only code+tests, so `SPEC.md`/`PLAN.md`/`VERIFY.md` are still uncommitted —
    ship's PR body links to `specs/<slug>/SPEC.md`, which must be in git history to resolve. Commit
-   them onto the feature branch — **scope the add to the `.md` artifacts, never `git add specs/<slug>`**,
-   so the `*.done` resume markers (machine-local skip-hints) are not swept into git history where a clone
-   would see them and skip stages it never ran: `git add specs/<slug>/*.md && git diff --cached --quiet
-   || git commit -m "docs(<slug>): pipeline artifacts"`. The `git diff --cached --quiet ||` guard makes
-   this idempotent (a resume that re-enters here with nothing new to commit is a no-op, not a `git
-   commit` error). Use a **`docs(` type, never `feat(`** — the TDD hook only scrutinizes `feat(<scope>):`
+   them onto the feature branch — **never `git add specs/<slug>` bare**, so the `*.done` resume
+   markers (machine-local skip-hints) are not swept into git history where a clone would see them and
+   skip stages it never ran. The add **scope is policy-conditional** on the project's process-docs
+   retention directive, checked with the pinned cross-builder grep (byte-identical to the line ship's
+   archive step quotes — POSIX classes, do not reformat or wrap):
+   `grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$' CONSTITUTION.md`
+   - **Grep matches** (CONSTITUTION.md carries the verbatim `Process docs: keep` principle) — today's
+     behavior, unchanged: `git add specs/<slug>/*.md && git diff --cached --quiet || git commit -m
+     "docs(<slug>): pipeline artifacts"`.
+   - **Otherwise** (default — CONSTITUTION.md absent, silent, or only a prose variant; prose variants
+     are **not** honored, this is a deterministic check, never a model judgment) — **archive mode,
+     SPEC.md only**: `git add specs/<slug>/SPEC.md && git diff --cached --quiet || git commit -m
+     "docs(<slug>): pipeline artifacts"`. ship's PR body links `specs/<slug>/SPEC.md`, so it must
+     reach git history regardless of policy; the other process docs (INTENT/RESEARCH/PLAN/VERIFY/
+     REVIEW/ASSUMPTIONS) are ephemeral in archive mode — retained only when the CONSTITUTION directive says
+     so, and otherwise swept by ship to a machine-local `.devloop/archive/` after the push succeeds.
+
+   Either branch keeps the same **`git diff --cached --quiet ||` guard**, which makes the commit
+   idempotent (a resume that re-enters here with nothing new to commit is a no-op, not a `git commit`
+   error), and the same **`docs(` type, never `feat(`** — the TDD hook only scrutinizes `feat(<scope>):`
    subjects. (This runs *after* verify so it never pollutes the verifier's git-log TDD-pair scan.)
    *(init writes the `specs/**/*.done` + `.devloop/` gitignore entries at bootstrap; doctor flags
    committed markers as a git-hygiene finding.)*

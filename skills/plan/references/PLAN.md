@@ -1,8 +1,7 @@
 # PLAN.md — artifact contract
 
 - **Purpose:** turns the SPEC into an executable, traceable task breakdown.
-- **Location:** `specs/<slug>/PLAN.md` · **Durability:** EPHEMERAL (ship-time archival is
-  `DEFERRED(Phase 4)` — see `skills/ship/SKILL.md`; currently left in place, not archived).
+- **Location:** `specs/<slug>/PLAN.md` · **Durability:** EPHEMERAL (archived on ship).
 - **Grouping unit is the feature, not a tier inside PLAN:** PLAN stays a flat, feature-scoped task
   list; grouping/sequencing lives one tier up in ROADMAP (`depends`/`Boundary`), never as a phase
   tier inside PLAN — if a feature's scope outgrows one coherent PLAN, tighten its ROADMAP Boundary
@@ -16,7 +15,7 @@
 
 ## Technical context
 - Language/deps: <...>
-- Test command: <...>
+- Test command: <the project's FULL test suite — never a feature-scoped filter (single file, `-k`/`--grep`); the full suite is the pipeline's durable cross-feature memory>
 - Constraints: <from SPEC>
 
 ## Constitution check

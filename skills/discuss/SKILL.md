@@ -35,9 +35,43 @@ only what informs this feature, never the whole project:
   spec-invalidating` discovery a later stage surfaced and the user forwarded here) — treat it as
   **triage evidence** and walk the taxonomy against it like any other input. It is ledger material by
   definition (the blocklist carve-out below); recording it is the point.
+- **A `--from <path>` foreign-spec import** (drive passes this when invoked as `/devloop:drive
+  <feature> --from <path>`; a standalone `/devloop:discuss <feature> --from <path>` works too) — Read
+  the file and treat it as pre-seeded **triage evidence**: walk the taxonomy against it like any other
+  input, per the section-mapping table in Import mode below. Strip the `--from <path>` token out of
+  `$ARGUMENTS` **before** the Slugify step above (as drive does), so the path never enters the slug.
 
 **Mode:** an `auto` token in the invocation (mirroring implement's `heal` token and plan's
 `replan` token) selects autonomous mode. Token absent → interactive.
+
+## Import mode (`--from`)
+
+A `--from <path>` import maps the source file's sections to devloop destinations before the taxonomy
+walk (step 1 below):
+
+| Source section | Devloop destination |
+|---|---|
+| Problem Statement | `## Goal` |
+| In scope / Out of scope | `scope` coverage category |
+| Acceptance criteria (source ACs) | spec-stage evidence — recorded in IMPORT.md `## Source` only, **never answered here**; spec re-authors them |
+| Dependencies | triage question candidate |
+| `[Architect review required]` markers | triage question candidate |
+
+Any source content not covered above walks the six categories the normal way (step 1). A source gap
+marker — `[Needs clarification]`, `[To be established]`, `To be validated`, or a tracker `Not
+Started` status — becomes a `Q<N>` candidate under whichever category its section maps to (defaulting
+to `constraints`, or `edge/failure` when the marker is clearly a failure-mode gap, if the section
+doesn't map cleanly); same filtering rules as any other candidate (step 3).
+
+**Write.** The same write step (Phase 1, step 4) also writes `specs/<slug>/IMPORT.md` `## Source` —
+the `--from` path plus a snapshot of the source content, exactly as read — regardless of the
+all-Clear outcome, since the snapshot is the re-import diff base. Schema and normative row form:
+`${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`. The skill runtime commits it as
+`chore(<slug>): import snapshot`.
+
+**Degrade.** If the file doesn't parse as a recognized spec format, treat it as plain prose input —
+walk the six categories against the raw text as usual, and write no IMPORT.md (there is no
+structured source to snapshot).
 
 ## Phase 1 — triage (complete before any answering)
 

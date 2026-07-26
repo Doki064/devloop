@@ -32,16 +32,24 @@ this feature's bounded set — never the whole project:
   every entry goes into the PR body for human confirmation, `[irreversible]` entries first. Absent
   file = no assumptions were taken.
 - `ROADMAP.md` if present — this feature's row, whose `status` step 5 flips to `shipped`.
+- `CONSTITUTION.md` if present — the process-docs retention directive (absent/silent = archive
+  default; see step 9).
 
 The VERIFY.md format is defined in `${CLAUDE_PLUGIN_ROOT}/skills/verify/references/VERIFY.md`;
 read the verdict and rows against that schema rather than guessing.
 
 ## Process
 
-1. **Preconditions.** Confirm `specs/<slug>/VERIFY.md` exists (via Glob) — if not, stop and tell the
-   user to run `/devloop:verify <feature-name>` first (ship needs a verdict to gate on). Then confirm
-   the tooling is present with a clear message (not a raw error): `gh` is on PATH (`command -v gh`)
-   and the repo has an `origin` remote (`git remote get-url origin`).
+1. **Preconditions.** Confirm `specs/<slug>/VERIFY.md` exists (via Glob). If it is absent, check
+   `specs/<slug>/ship.done` (also via Glob) **before and independent of** the tooling checks below:
+   if `ship.done` exists, this feature was already shipped and its ephemerals may already be
+   archived (step 9) — report "already shipped" (best-effort PR-URL lookup via
+   `gh pr list --head "$(git branch --show-current)" --json url --jq '.[0].url'` if `gh` is available; a missing `gh`
+   must not block this clean stop) and stop here, cleanly — do not run the tooling checks. Only if
+   `ship.done` is also absent does the original gap apply: stop and tell the user to run
+   `/devloop:verify <feature-name>` first (ship needs a verdict to gate on). Once VERIFY.md is
+   confirmed present, confirm the tooling is present with a clear message (not a raw error): `gh` is
+   on PATH (`command -v gh`) and the repo has an `origin` remote (`git remote get-url origin`).
 
 2. **Gate on the verdict — hard, fail-closed.** Read VERIFY.md. First confirm it is a **`stage=impl`**
    verdict (the header reads `(stage=impl)`) — a `stage=plan` file is a coverage-only check that does
@@ -105,12 +113,61 @@ read the verdict and rows against that schema rather than guessing.
    specs/<slug>/ship.done --once` and `rm -f .devloop/active`. Both are best-effort — a nonzero exit is
    a **warning, not a failure** (the PR is already open; markers are only resume hints).
 
-<!-- DEFERRED(Phase 4): archive this feature's ephemeral artifacts (PLAN/VERIFY/…) on successful
-     ship; archival machinery is a Phase-4 concern. -->
+9. **Archive the ephemerals** — only if **both** hold, else warn and end the step:
+
+   (a) the push/PR of steps 6–7 succeeded — a failed push must never reach this step (a failed
+   push leaves `specs/<slug>/` fully intact and unswept; re-ship gates on the still-present
+   VERIFY.md); and
+
+   (b) `specs/<slug>/ship.done` exists on disk — step 8's marker write is itself best-effort, so
+   confirm it landed before sweeping. If `ship.done` is missing, warn "ship.done missing — archive
+   skipped" and end the step here (never sweep VERIFY.md before its already-shipped replacement
+   signal exists, or a re-ship would strand on the misleading "run verify first" gap).
+
+   When both hold, check the retention directive. If `CONSTITUTION.md` exists and this exact grep
+   matches (POSIX classes, case-insensitive, numbered-list-prefix tolerant, end-anchored — quoted
+   byte-exactly, do not reformat):
+
+   ```
+   grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$' CONSTITUTION.md
+   ```
+
+   then the project keeps process docs in branch history: disclose one line ("Process docs: keep —
+   ephemerals stay committed; archive skipped") and end the step. Prose variants of the directive
+   (bullets, bold, free text) are **not** honored — this is a deterministic, verbatim check with no
+   model-judgment fallback, so a missed variant means archive proceeds.
+
+   Otherwise (absent or silent CONSTITUTION = archive default), sweep this feature's ephemeral
+   artifacts to a machine-local, timestamped archive directory. The sweep is **best-effort**: any
+   nonzero exit is a warning, never a failure (the PR is already open, same posture as step 8).
+   The hard invariant is that a **git-tracked file is never moved** — the `git ls-files
+   --error-unmatch` guard below leaves tracked files in place and their count goes in the ship
+   report (self-protects keep-mode drift and features whose docs were already hand-committed).
+   `SPEC.md` (the durable artifact) and `ship.done` (the local shipped hint just written by step 8)
+   are deliberately **not** in the sweep list.
+
+   ```
+   ts=$(date -u +%Y%m%dT%H%M%SZ); dest=.devloop/archive/<slug>/$ts; mkdir -p "$dest"
+   for f in INTENT.md RESEARCH.md PLAN.md VERIFY.md REVIEW.md ASSUMPTIONS.md PROGRESS.md \
+            discuss.done research.done spec.done plan.done implement.done; do
+     p="specs/<slug>/$f"; [ -e "$p" ] || continue
+     git ls-files --error-unmatch "$p" >/dev/null 2>&1 && continue
+     mv "$p" "$dest/"
+   done
+   [ -e ".devloop/<slug>.heal-replan" ] && mv ".devloop/<slug>.heal-replan" "$dest/"
+   rmdir "$dest" 2>/dev/null || true
+   ```
+
+   No new state file marks the sweep — the archive directory itself is the evidence (no
+   `archive.done`). Derive the tracked-left count for the report from what remains under
+   `specs/<slug>/` besides `SPEC.md` and `ship.done` (`ls specs/<slug>/`) — the sweep block itself
+   is silent about skips.
 
 ## Handoff
 
 Report the PR URL and stop. This is the terminal stage — **human PR review is the checkpoint**;
 ship does not merge. If any `MANUAL` rows were carried in, name them so the reviewer knows what to
-resolve before merging. The pipeline is done: tell the user to run `/clear` (or start a new session)
-for fresh context before starting the next feature.
+resolve before merging. If step 9 swept, mention the archive location in the report ("ephemerals
+archived to `.devloop/archive/<slug>/<ts>/` — machine-local; SPEC stays in `specs/<slug>/`") and the
+count of any tracked files left in place. The pipeline is done: tell the user to run `/clear` (or
+start a new session) for fresh context before starting the next feature.

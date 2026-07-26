@@ -73,6 +73,9 @@ Apply these disciplines while planning:
   into cohesive sub-tasks with explicit `deps`.
 - **Dependencies.** Express real ordering in `deps=[T-ids]`; mark independent tasks `[P]` so they can
   run in parallel. Keep the dependency graph acyclic.
+- **Test command (cross-feature memory).** The Technical context `Test command` must run the
+  project's FULL test suite, never a feature-scoped filter (a single file, `-k`/`--grep`) — the full
+  suite is the pipeline's durable cross-feature memory, not just this feature's.
 - **Constitution check.** Evaluate the plan against `CONSTITUTION.md` principles and record a one-line
   rationale per relevant principle. **Revise the plan until the check is PASS** — the PLAN DoD requires
   PASS. If a principle genuinely cannot be honored, stop and report rather than writing a FAIL plan.

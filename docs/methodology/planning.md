@@ -94,21 +94,23 @@ sails past; only a run where the system's own state produces the signal exposes 
 
 ## Reflexes that make it work (the invariants under the steps)
 - **Fold findings, then re-validate — refinement introduces new staleness.** Every edit pass can rot a
-  premise; after folding, re-read for what the edits broke — and after **any** fold that adds or
-  changes contract content (not pure typo/wording), re-run the **fresh** reviewer, not just a self
-  re-read: the re-read shares the blind spot that wrote the fold, and "additive" folds break guards
-  too (a fold that only *added* sections still broke its own worked example and left a safety claim
-  unenforced — self-review missed it twice; only a fresh pass caught it).
+  premise, so after folding, re-read for what the edits broke.
+  - After **any** fold that adds or changes contract content (not pure typo/wording), re-run the
+    **fresh** reviewer, not just a self re-read — the re-read shares the blind spot that wrote the
+    fold.
+  - "Additive" folds break guards too: a fold that only *added* sections still broke its own worked
+    example and left a safety claim unenforced. Self-review missed it twice; only a fresh pass caught
+    it.
 - **Fresh means a NEW agent, not the same reviewer resumed — a reviewer that authored a suggestion
   is no longer independent.** Resuming one reviewer across many rounds (SendMessage) keeps its context
-  cheaply, but once it has *proposed* fixes it re-reads and ratifies its own wording. In a 12-round
-  bug-lane dogfood a blocking AC-polarity defect (the `AC-1` stated the *bug*, so GREEN was reached by
-  keeping the bug) survived **six** rounds under the same resumed reviewer and fell in one pass to a
-  freshly-spawned agent. So: spawn a new-context reviewer for the load-bearing folds, and never let a
-  reviewer grade the wording it authored. Corollary — use a reviewer tier **at least the session
-  model** for load-bearing audits: a cheaper tier's "looks clean" isn't trustworthy for a claim you'll
-  act on (a Sonnet re-audit of a merged PR dismissed a real gate-disabling regression an Opus pass
-  caught).
+  cheaply, but once it has *proposed* fixes it re-reads and ratifies its own wording.
+  - In a 12-round bug-lane dogfood, a blocking AC-polarity defect (the `AC-1` stated the *bug*, so
+    GREEN was reached by keeping the bug) survived **six** rounds under the same resumed reviewer and
+    fell in one pass to a freshly-spawned agent. Spawn a new-context reviewer for the load-bearing
+    folds, and never let a reviewer grade the wording it authored.
+  - **Corollary — use a reviewer tier at least the session model for load-bearing audits.** A cheaper
+    tier's "looks clean" isn't trustworthy for a claim you'll act on: a Sonnet re-audit of a merged PR
+    dismissed a real gate-disabling regression an Opus pass caught.
 - **When findings concentrate on one optional branch, cut it — don't keep patching.** If round after
   round the blocking findings cluster on one part (bug lane: ~25 of ~27 on the verifier-less inline
   path, while the other arm produced zero and needed no new code), the branch is the problem, not the
@@ -127,14 +129,14 @@ sails past; only a run where the system's own state produces the signal exposes 
 - **Trace an invented cross-stage signal against the consuming stage's real call site before you spec
   it.** The primary-source reflex above lapses silently on the parts you *invent* — there is no
   source-of-record to contradict, so nothing prompts the check, yet the invented mechanism is where
-  rigor is lowest *and* stakes are highest (no existing test guards it). The 5a.2 plan speced a
-  drive→discuss `driven` suppression token before reading how drive actually invokes discuss
-  (`drive:164-165` — passes no token, keeps discuss interactive under attended drive); two fresh
-  reviewers then found the attended-drive hole that reading those two lines first would have shown, and
-  it forced the split-under-drive cut. Order: for any new signal/token/marker crossing a stage
-  boundary, read the emitter's *and* consumer's actual invocation → confirm it is parseable,
-  strip-before-slugify-safe, and honored on **every** branch (not just the headless-degrade one) →
-  *then* write it into the plan.
+  rigor is lowest *and* stakes are highest (no existing test guards it).
+  - The 5a.2 plan speced a drive→discuss `driven` suppression token before reading how drive actually
+    invokes discuss — it passes no token, keeping discuss interactive under attended drive. Two fresh
+    reviewers then found the attended-drive hole that reading drive's discuss invocation first would
+    have shown, and it forced the split-under-drive cut.
+  - **Order:** for any new signal/token/marker crossing a stage boundary, read the emitter's *and*
+    consumer's actual invocation → confirm it is parseable, strip-before-slugify-safe, and honored on
+    **every** branch (not just the headless-degrade one) → *then* write it into the plan.
 - **Scale the loop to the change's risk — the rigor isn't uniform.** The full apparatus (parallel
   builders, multiple fresh-review rounds, live smoke) is proportionate for a safety gate or a
   load-bearing contract, and over-spend for low-risk prose. Match it to blast-radius: a silent-fail-open

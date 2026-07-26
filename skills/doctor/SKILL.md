@@ -31,9 +31,12 @@ sees only the verdict + what was fixed, never the scan noise.
    runs the scanner and owns the classification — do not read markers or run git in this context.
 
 4. **On return, surface the verdict.** Report the agent's summary: the verdict (`CLEAN`/`ISSUES`/`BLOCK`),
-   anything it fixed, and — for a `BLOCK` — the blocking reason and its remedy (a dirty tree is
-   **preserved**, never discarded; committed markers need gitignoring; an unresolved stale marker needs
-   `--fix`). Surface a `BLOCK` plainly — never paper over it.
+   anything it fixed, and — for a `BLOCK` — the blocking reason and its remedy:
+   - a dirty tree is **preserved**, never discarded
+   - committed markers need gitignoring
+   - an unresolved stale marker needs `--fix`
+
+   Surface a `BLOCK` plainly — never paper over it.
 
 ## Handoff
 

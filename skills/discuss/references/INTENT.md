@@ -10,7 +10,7 @@ Q-id join (terminal check: the SPEC DoD) — no status fields, single writer per
   The list is the signal, not a vibe.
 - **Location:** `specs/<slug>/INTENT.md` · **Durability:** EPHEMERAL (archived on ship).
 - **Writers:** triage seeds Goal/Coverage/Questions, and `## Assessment` on a recognized bug report
-  (single writer; replaced whole on re-assessment — see below); discuss appends Answers and Decisions
+  (single writer; replaced whole on re-assessment — see below). Discuss appends Answers and Decisions
   (a determined mid-pipeline correction may seed its Answer in the same triage write — see the discuss
   skill's re-gate path). Absent file = all-Clear (front-end skipped).
 
@@ -59,7 +59,7 @@ current state, not a ledger, the deliberate opposite of `Q<N>`/`D<N>`. Absent se
 today's behavior unchanged.
 
 > Stated exception to discuss's "re-invocation enriches, never clobbers" rule
-> (`skills/discuss/SKILL.md:28-30`): appending would write a **second** `## Assessment` heading, and
+> (`skills/discuss/SKILL.md:28-30`): appending would write a **second** `## Assessment` heading.
 > intent-lint validates only the first section it finds under a heading, leaving a reader looking at
 > a stale block. Enforced by the lint's at-most-one-`## Assessment` rule.
 

@@ -17,9 +17,9 @@ context hygiene — the detailed reasoning stays out of this conversation; only 
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
    empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>`. Parse an optional
-   **`replan`** token from the arguments (the driver's plan-review→re-plan loop passes it when
-   REVIEW.md findings warrant a revised plan; a re-gate re-entry passes it with a discovery text);
-   absent by default → a normal first plan. Keep any **discovery text** stated alongside `replan` —
+   **`replan`** token from the arguments. The driver's plan-review→re-plan loop passes it when
+   REVIEW.md findings warrant a revised plan; a re-gate re-entry passes it with a discovery text.
+   Absent by default → a normal first plan. Keep any **discovery text** stated alongside `replan` —
    step 3 forwards it to the agent as a finding source.
 
 2. **Check the precondition.** Confirm `specs/<slug>/SPEC.md` exists. If it does not, stop and tell

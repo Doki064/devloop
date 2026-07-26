@@ -116,9 +116,9 @@ IMPORT.md re-authoring take over (built machinery; nothing new here).
 ## Non-idempotency
 
 This skill has **no `.done` marker** — it is a one-shot attended scaffolder, not a resumable stage.
-The commit-guard idiom above only makes a *byte-identical* re-run a no-op; slug derivation and the
+The commit-guard idiom above only makes a *byte-identical* re-run a no-op. Slug derivation and the
 per-slice subset are model judgment, so an interrupted-then-re-run invocation can produce different
-slugs and orphan the first run's committed rows or snapshots. This is not claimed as idempotent — the
-mitigation is that the attended surface (step 2's confirmation) and the rows-before-seeds ordering
-(step 3 before step 4) leave any partial state user-visible and hand-resumable: a human can read
-which rows and seeds committed and finish or redo the rest by hand.
+slugs and orphan the first run's committed rows or snapshots. This is not claimed as idempotent. The
+mitigation is the attended surface (step 2's confirmation) plus the rows-before-seeds ordering
+(step 3 before step 4), which leave any partial state user-visible and hand-resumable — a human can
+read which rows and seeds committed and finish or redo the rest by hand.

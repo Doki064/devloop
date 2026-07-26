@@ -25,7 +25,7 @@ fan-out — one repo, one coherent picture); this skill owns preconditions, refr
 constitution authority, and the commit.
 
 **Mode:** an `auto` token in the invocation (mirroring discuss/init's convention) selects
-autonomous mode; token absent → interactive; also autonomous when AskUserQuestion is absent from
+autonomous mode; token absent → interactive. Also autonomous when AskUserQuestion is absent from
 the available tools (a call returns `No such tool available: AskUserQuestion`).
 
 ## Process

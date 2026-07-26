@@ -15,8 +15,8 @@
 Fields: stable `A<N>` · `(Q<N>)` when it resolves a ledger question, `(—)` for a spot default with
 no gate question · chosen **and** rejected reading (mirrors `split=`) · one-line basis ·
 `affects=` · optional `[irreversible]`. **A-numbering is append-only:** whichever stage writes next
-continues at the next free `A<N>` — one appender at a time (stages run sequentially, including
-re-gated re-runs), the same single-writer principle as INTENT's sections.
+continues at the next free `A<N>`. Only one stage appends at a time (stages run sequentially,
+including re-gated re-runs) — the same single-writer principle as INTENT's sections.
 
 **Definition of Done:**
 - [ ] Every entry: `A<N>`, chosen default + rejected alternative, basis, `affects=`.

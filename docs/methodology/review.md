@@ -66,11 +66,12 @@ Run every landed slice against these; headline findings tend to come from here:
 - **Fix at the layer that doesn't reintroduce the risk.** (e.g. a heredoc fail-open belongs in the
   implementer's commit contract, **not** the hook — teaching the hook to parse heredocs would create
   the false-denies the whole component is designed to avoid.) Root-cause, least-risk.
-- **Know the fail direction and weigh findings by it.** A fail-open *miss* (a backstop catches it) is
-  categorically less severe than a false-*deny* (blocks legit work) — and a gate that ships *unverified*
-  code is worse than one that over-asks. Judge accordingly. In a **resumable** pipeline, "work-safe"
-  means safe for *progress* too: an auto-fix that loses no committed bytes but discards resume state —
-  re-running a completed, maybe interactive, stage — is a real cost, not a free cleanup.
+- **Know the fail direction and weigh findings by it.** A fail-open *miss* is categorically less
+  severe than a false-*deny*: the miss has a backstop, the deny blocks legit work. And a gate that
+  ships *unverified* code is worse than one that over-asks. Judge accordingly.
+  - In a **resumable** pipeline, "work-safe" means safe for *progress* too. An auto-fix that loses no
+    committed bytes but discards resume state — re-running a completed, maybe interactive, stage — is a
+    real cost, not a free cleanup.
 - **Surface, don't silently edit, the finalized docs** — but *do* add to ARTIFACTS when there's a real
   schema gap (then re-check referrers). Human-in-the-loop: fix clear findings, surface judgment calls.
 

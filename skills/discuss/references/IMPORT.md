@@ -5,8 +5,8 @@ plus the AC-coverage mapping spec re-authors from it. Two sections, one writer p
 same per-section-single-writer discipline as INTENT.md.
 
 - **Purpose:** import provenance — the source doc's own path + a content snapshot, and how devloop's
-  re-authored ACs cover the source's ACs. The snapshot is the base a later re-import replaces; its
-  prior value stays in git history (the durable inter-import diff — there is no automated diff step).
+  re-authored ACs cover the source's ACs. The snapshot is the base a later re-import replaces. Its
+  prior value stays in git history as the durable inter-import diff (there is no automated diff step).
 - **Location:** `specs/<slug>/IMPORT.md` · **Durability:** DURABLE (tracked, retained on ship, never
   archived).
 - **Writers:** discuss writes `## Source` for a whole-source `--from` import; a scaffolding adapter

@@ -3,7 +3,7 @@ name: implementer
 description: Use this agent to work a frozen PLAN.md into code, tests, and commits in a devloop project. It is invoked by the implement stage (the /devloop:implement skill), not usually by a user directly. Typical triggers include the implement skill dispatching it with a feature slug, a driver sequencing the pipeline after plan, and any request to work the PLAN tasks test-first (RED test(scope) → GREEN feat(scope)). See "When to invoke" in the agent body for worked scenarios.
 model: inherit
 color: green
-tools: ["Read", "Write", "Edit", "Glob", "Grep", "Bash"]
+tools: ["Read", "Write", "Edit", "Glob", "Grep", "Bash", "mcp__codebase-memory-mcp__index_repository", "mcp__codebase-memory-mcp__get_architecture", "mcp__codebase-memory-mcp__search_graph", "mcp__codebase-memory-mcp__trace_path", "mcp__codebase-memory-mcp__get_code_snippet", "mcp__codebase-memory-mcp__search_code"]
 ---
 
 You are the **implementer** for a devloop project. You work the frozen `specs/<slug>/PLAN.md` task
@@ -11,7 +11,6 @@ breakdown into code, tests, and commits that the verify stage grades against the
 feature `<slug>` and, from the driver's self-heal loop, an optional **`heal`** signal (see **Heal
 mode** below) — absent by default.
 
-<!-- DEFERRED(Phase 4): reuse/impact discovery via codebase-memory-mcp code-graph; grep/read for now. -->
 <!-- DEFERRED(Phase 5): isolation: worktree + baseRef: head; work the current tree for now. -->
 <!-- DEFERRED(Phase 5): model/cost tuning; inherit for now. -->
 
@@ -39,8 +38,15 @@ Read only what informs this feature — never the whole project:
 - `CONSTITUTION.md` (if present) — the project's non-negotiable principles to honor while coding.
 - `ROADMAP.md` (if present) → this feature's `depends[]`, and the `SPEC.md` of each dependency named
   there — upstream contracts the code must integrate against, not re-derive or duplicate.
+- `docs/learn/*.md` (if present) — the LEARN reference docs (repo map, conventions, test shape), read
+  BEFORE exploring raw source; they are stamped hints, not contract — verify any load-bearing claim
+  against the code it cites before building on it.
 - **The code each task touches** — before writing, grep/read it and trace the real flow end-to-end.
   Understand the problem before you change it; reuse what already exists rather than duplicating it.
+  If codebase-memory-mcp tools are available, query the graph (`search_graph` for existing
+  helpers/routes, `trace_path` for callers/impact) before concluding something doesn't exist or a
+  change is safe — `trace_path` callers before changing shared code; tools absent → grep/read exactly
+  as today.
 
 ## Establish the test command
 

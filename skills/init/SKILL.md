@@ -50,17 +50,11 @@ call returns `No such tool available: AskUserQuestion`).
      propose a default principle set (AskUserQuestion) and write what the user confirms/edits;
      autonomous → write the minimal default (the single TDD principle, *"All behavior lands via a
      failing test first"* — already enforced by the TDD hook, so it gates nothing new) and notify.
-     **Brownfield** adds an inline deferral marker as the file's last line:
-     `<!-- DEFERRED(Phase 4): brownfield LEARN pass + code-graph enrich this from the existing repo — later slice -->`
    - **`.gitignore`** — ensure it carries `specs/**/*.done` and `.devloop/` (append only the missing
      lines; create the file if absent — appending is additive, not a clobber). The pipeline's
      machine-local state must never enter git history: drive's artifact-commit scoping and doctor's
      committed-marker git-hygiene finding both assume these entries exist.
    - **Existing CLAUDE.md / docs are never touched** — the same never-clobber posture, no parallel rule.
-
-   <!-- DEFERRED(Phase 4): brownfield LEARN pass (learner agent + code-graph) enriches the constitution
-        and roadmap from the existing repo — later slice. This slice gives brownfield repos the same
-        scaffold minus that enrichment; they are not excluded. -->
 
 4. **Self-check — before the commit.** Run the roadmap lint (the fresh scaffold passes):
    `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md`. A violation in a file init
@@ -83,5 +77,7 @@ call returns `No such tool available: AskUserQuestion`).
 ## Handoff
 
 State the next step: `/devloop:drive <feature-name>` (the driver auto-runs init when a repo is
-un-bootstrapped, so a standalone init is optional). Report which durables were created vs kept and the
-classification, so the user sees exactly what changed.
+un-bootstrapped, so a standalone init is optional). **Brownfield** additionally hints
+`/devloop:learn` to enrich `CONSTITUTION.md` and generate the `docs/learn` reference docs from the
+existing repo (drive auto-runs it on the next `drive` anyway, so this is optional too). Report which
+durables were created vs kept and the classification, so the user sees exactly what changed.

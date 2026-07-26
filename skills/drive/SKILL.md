@@ -49,6 +49,51 @@ scaffold would otherwise trip doctor's fail-closed BLOCK — init's own outputs 
 After init, **re-verify** `git rev-parse --verify --quiet HEAD`; if HEAD is *still* absent, init
 failed — **stop immediately** (fail closed): drive cannot branch from an unborn HEAD.
 
+**Learn pass (brownfield reference docs, auto-refresh) — same precondition window, right after init.**
+Classify the repo the same way init does (`skills/init/SKILL.md`'s deterministic floor + model-judgment
+rule: production source present → brownfield; devloop's own artifacts — `specs/`, `.devloop/`,
+`ROADMAP.md`, `CONSTITUTION.md`, `CLAUDE.md` — are excluded from the signal). A greenfield repo has
+nothing for learn to read, so drive never invokes it there (no per-run no-op skill load).
+- **No stamped `docs/learn/*.md` doc exists** (detect: Glob `docs/learn/*.md`, a stamped doc's
+  line 1 starts `<!-- devloop-learn:` — the stamp contract, `skills/learn/references/LEARN.md`;
+  never a bare `learn-stale` exit-code read, whose 0 also means "no stamped docs") and the repo
+  classifies brownfield → invoke the `learn` skill
+  (Skill tool) for a first pass. Covers both a brand-new brownfield bootstrap and a repo inited before
+  this pass existed (backfill — init's brownfield report already hints at this).
+- **A stamped doc exists** → run `node ${CLAUDE_PLUGIN_ROOT}/scripts/learn-stale.mjs`. Its exit code
+  alone is not the trigger — read the per-doc reason it prints: invoke `learn` (refresh) iff
+  `specs/<slug>/plan.done` is **absent**, **or** any doc's reason is `uncommitted`. When `plan.done` is
+  present and every stale reason is `drift`/`no-stamp-parse`/`unknown-sha`, **suppress** the invoke —
+  those docs are already committed (they cannot trip the pre-resume doctor's dirty-tree BLOCK below), so
+  they surface instead as doctor's standalone `staleLearnDocs` advisory (`agents/doctor.md`) rather than
+  re-dispatching the learner on every mid-feature resume after the planner (the docs' main consumer)
+  already ran. The `uncommitted` reason bypasses the `plan.done` gate unconditionally, on any entry: an
+  interrupted `/devloop:learn` pass's leaving or a disclosed hand-edit alike is safe to sweep
+  (regenerable content, per the stamp contract), and the pre-resume doctor two steps below would
+  otherwise BLOCK on that dirty doc with no other sweeper.
+- **Both modes auto-run and notify** — no interactive ask (learn is an accelerator the pipeline runs for
+  the user, not a per-run choice); the run report names what refreshed and why.
+- **Learn failing** (agent error, not staleness) → **warn and continue**, never wedge: the pipeline
+  degrades (the planner/implementer grep more without the reference docs) but never stops. Contrast with
+  init's fail-closed stop above, which guards a genuine precondition (no base commit = cannot run at
+  all) — learn is safe to continue past because it restores a clean tree on failure before returning
+  (its own commit-or-restore discipline), so the pre-resume doctor two steps below never inherits its
+  leavings.
+- **Branch placement, disclosed:** learn's `chore(learn)` commit lands on whatever branch is current at
+  entry — the base branch on a fresh run (this precondition precedes the feature-branch step below), the
+  feature branch on a pre-plan resume (a cosmetic commit riding the eventual PR, accepted — regenerable
+  content strands nothing if the feature is abandoned).
+- **The re-gate routes deliberately re-open this trigger:** both the plan-only route and the global
+  re-gate route (below, under Re-entry routing) `rm -f specs/<slug>/plan.done` as part of invalidating
+  the stale markers — that re-opens the refresh window before the planner re-consumes the docs on its
+  next run. Intentional, not a loop to bound further: one refresh per `plan.done`-absence window.
+
+This check runs in the **same window as init**, for the same own-outputs reason: it must complete
+(and its commit land) **before** the active-pointer write and the pre-resume doctor invocation below,
+so learn's own commit never trips doctor's dirty-tree scan. Like init and the feature-branch step, it
+**always runs regardless of resume entry** — a resume entering at `implement` still needs this check to
+run so an interrupted learn pass (standalone or otherwise) self-heals before doctor sees the tree.
+
 **Mark the active feature** (so a later doctor/resume knows what's mid-flight — machine state, `.devloop/`
 is gitignored): `printf '%s' <slug> | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
 .devloop/active` (overwrite; **no** `--once`). A nonzero exit is a **warning, not a stop** — the pointer

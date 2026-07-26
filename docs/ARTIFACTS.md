@@ -39,6 +39,7 @@ Each contract lives with its writer stage; consumers reference the specific file
 | ASSUMPTIONS.md | `skills/discuss/references/ASSUMPTIONS.md` | defaults chosen without the user — the autonomous-degrade audit trail. |
 | ROADMAP.md | `skills/init/references/ROADMAP.md` | lean cross-feature ordering + dependency index. |
 | CONSTITUTION.md | `skills/init/references/CONSTITUTION.md` | the project's thin, non-negotiable principles. |
+| docs/learn/*.md | `skills/learn/references/LEARN.md` | stamped, regenerable reference docs (module map, conventions, test shape) for read-on-demand comprehension. |
 
 ---
 

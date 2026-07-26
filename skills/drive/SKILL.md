@@ -242,9 +242,10 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    specs/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
    next resume). *(Skipped entirely when resuming past spec.)*
 
-2a. **Import safety gate** (foreign-spec import only). When `specs/<slug>/IMPORT.md` exists, it MUST
-    carry a `## AC mapping` section (spec writes one for every import) — if the section is **absent**,
-    spec did not record coverage: **stop** rather than proceed (an anomaly, and a silent proceed is the
+2a. **Import safety gate** (fires whenever an IMPORT.md exists — a `--from` import or a decompose
+    seed). When `specs/<slug>/IMPORT.md` exists, it MUST carry a `## AC mapping` section (spec writes
+    one for every IMPORT.md-bearing feature) — if the section is **absent**, spec did not record
+    coverage: **stop** rather than proceed (an anomaly, and a silent proceed is the
     one outcome this gate forbids). When the section is present, check it section-scoped — the same
     sed+grep dialect as 0a's bug-lane stop, no `$` end-anchor, `[[:space:]]`-tolerant, so a false STOP
     from a loose match beats a silent proceed: `sed -n '/^## AC mapping/,/^## /p'
@@ -254,8 +255,8 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     the user** — a source AC quietly narrowed or dropped in re-authoring must reach a human before the
     pipeline proceeds: interactive drive surfaces the clarification directly; autonomous drive stops via
     the **Stop report** below rather than assuming the narrowing is acceptable. Do not proceed to plan.
-    IMPORT.md absent (no `--from` this run) — or present with a `## AC mapping` that is entirely
-    `covered` — is a no-op: fall through to plan, unchanged.
+    IMPORT.md absent (no import/decompose seed for this slug) — or present with a `## AC mapping` that
+    is entirely `covered` — is a no-op: fall through to plan, unchanged.
 
 3. **plan** — invoke the `plan` skill (Skill tool) with the feature name. **REGATE first (return
    site 1 of 4):** if the invocation surfaces a `REGATE spec-invalidating: …` line instead of a plan

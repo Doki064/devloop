@@ -1,23 +1,23 @@
 # IMPORT.md — artifact contract
 
-Foreign-spec import provenance: the `--from <path>` source snapshot discuss reads at triage time,
-plus the AC-coverage mapping spec re-authors from it. Two single-writer sections, same
-per-section-single-writer discipline as INTENT.md.
+Foreign-spec import provenance: the source snapshot (from a `--from` import or a decompose seed),
+plus the AC-coverage mapping spec re-authors from it. Two sections, one writer per (slug, section) —
+same per-section-single-writer discipline as INTENT.md.
 
 - **Purpose:** import provenance — the source doc's own path + a content snapshot, and how devloop's
   re-authored ACs cover the source's ACs. The snapshot is the re-import diff base a later re-import
   compares against to detect upstream drift.
 - **Location:** `specs/<slug>/IMPORT.md` · **Durability:** DURABLE (tracked, retained on ship, never
   archived).
-- **Writers:** discuss writes `## Source` (this slice); the import step writes `## Source` instead,
-  for a split-slice import (5a.2, deferred — not built this slice). spec writes `## AC mapping`.
-  Single writer per section.
+- **Writers:** discuss writes `## Source` for a whole-source `--from` import; the decompose adapter
+  writes `## Source` for its slices' subset, for a split. spec writes `## AC mapping`. One writer per
+  (slug, section) — discuss or the adapter writes a given slug's `## Source`, never both.
 
 ```markdown
 # Import: <feature name>
 
 ## Source
-<--from path>
+<source reference>
 
 <snapshot of the source content, as read>
 
@@ -27,7 +27,8 @@ per-section-single-writer discipline as INTENT.md.
 - **AC-3 ← AC-5:** out-of-repo
 ```
 
-**`## Source` fields:** the literal `--from` path, then the source content snapshotted verbatim (or
+**`## Source` fields:** the source reference (a `--from` path, or a decompose seed's source
+reference — a path or an inline-content marker), then the source content snapshotted verbatim (or
 a faithful excerpt for a large source) — this is the byte base a later re-import diffs against to
 detect upstream drift.
 
@@ -45,7 +46,7 @@ example: `- **AC-1 ← AC-2:** narrowed`.
   silently dropped.
 
 **Definition of Done:**
-- [ ] `## Source` present: the `--from` path plus a content snapshot.
+- [ ] `## Source` present: the source reference plus a content snapshot.
 - [ ] `## AC mapping` present once spec has run: one row per source AC, exact row form, `<state>`
       in-enum.
 - [ ] No source AC silently absent from `## AC mapping` — every source ordinal accounted for.

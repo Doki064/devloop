@@ -44,7 +44,8 @@ call returns `No such tool available: AskUserQuestion`).
 
 3. **Write only the missing durables**, each per its contract:
    - **ROADMAP.md** — header row + separator row only, no data rows (a valid state; the lint passes
-     it). Format: `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`. spec mints the first row.
+     it). Format: `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`. spec (or the decompose
+     adapter, for a decomposition) mints the first row.
    - **CONSTITUTION.md** — thin and forward-looking, per
      `${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONSTITUTION.md`. **Hybrid-by-mode:** interactive →
      propose a default principle set (AskUserQuestion) and write what the user confirms/edits;

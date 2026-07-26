@@ -6,6 +6,12 @@
 // schemas pin — no semantic judgment:
 //   • the 13 INTENT/ASSUMPTIONS rules (Goal/Coverage/Questions/Answers shape + the ASSUMPTIONS
 //     rejected-alternative, link-resolution, and [irreversible] propagation rules),
+//   • the 3 bug-lane ## Assessment rules (presence-gated on the section — absent section is today's
+//     behavior, byte-identical): all five fields (verdict/severity/confidence/blast-radius/route)
+//     present with an in-enum VALUE TOKEN (trailing prose after the token, e.g. blast-radius's
+//     ` — <evidence>` clause, is not part of the enum match); at most one ## Assessment section per
+//     file (the block is replaced on re-assessment, never appended); and blast-radius carries its
+//     ` — <evidence>` clause for BOTH enum values, zero and wider,
 //   • the RESEARCH.md sibling rules (header mode, Q-id-per-entry, no cross-section duplicate Q,
 //     confidence tags, source shape, greenfield-URL, Unanswered risk:), and a stage=research-gated
 //     ## Evidence Against presence check (heading only — no per-Q coverage), and
@@ -168,6 +174,46 @@ export function lint(intentPath, stage) {
     const id = `Q${line.match(/\*\*Q(\d+)\*\*/)[1]}`;
     answerQids.add(id);
     if (!qids.has(id)) violations.push(`INTENT.md: Answers references unknown ${id}`);
+  }
+
+  // Rules 14-16: ## Assessment (bug-lane triage record; PRESENCE-GATED on the section — absent =
+  // not a bug = today's behavior, byte-identical). The block is REPLACED on re-assessment, never
+  // appended (skills/discuss/references/INTENT.md), so rule 15 counts headings directly rather than
+  // trusting section(), which only ever returns the first block.
+  const ASSESSMENT_ENUMS = {
+    verdict: ['valid', 'likely-valid-needs-repro', 'invalid'],
+    severity: ['low', 'med', 'high'],
+    confidence: ['low', 'med', 'high'],
+    'blast-radius': ['zero', 'wider'],
+    route: ['inline', 'pipeline'],
+  };
+  const assessmentHeadingCount = lines.filter((l) => l.trim() === '## Assessment').length;
+  if (assessmentHeadingCount > 1) { // rule 15: at most one ## Assessment section
+    violations.push(`INTENT.md: ${assessmentHeadingCount} ## Assessment sections found — at most one allowed`);
+  }
+  const assessment = section(lines, '## Assessment');
+  if (assessment !== null) {
+    for (const field of Object.keys(ASSESSMENT_ENUMS)) {
+      const fieldLine = new RegExp(`^\\s*-\\s+\\*\\*${field}:\\*\\*\\s*(.*)$`);
+      const line = assessment.find((l) => fieldLine.test(l));
+      if (!line) { // rule 14: presence
+        violations.push(`INTENT.md: Assessment missing field '${field}'`);
+        continue;
+      }
+      const rest = line.match(fieldLine)[1].trim();
+      // Rule 14's enum check matches the VALUE TOKEN ONLY — trailing prose (blast-radius's
+      // ` — <evidence>` clause) is not part of the match.
+      const token = rest.split(/\s+/)[0] || '';
+      if (!ASSESSMENT_ENUMS[field].includes(token)) {
+        violations.push(`INTENT.md: Assessment field '${field}' has out-of-enum value '${token}'`);
+      } else if (field === 'blast-radius') {
+        // Rule 16: blast-radius carries its ` — <evidence>` clause for BOTH zero and wider.
+        const evidence = rest.includes(BASIS_SEP) ? rest.split(BASIS_SEP).pop().trim() : '';
+        if (evidence === '') {
+          violations.push(`INTENT.md: Assessment blast-radius '${token}' missing its ' — <evidence>' clause`);
+        }
+      }
+    }
   }
 
   // Each sibling below is INDEPENDENTLY optional: one being absent must not skip another's checks.

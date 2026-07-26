@@ -56,8 +56,12 @@ Zero candidates remaining → report "Spec Kit detected but no importable featur
 ## Step 3 — derive slugs, flag collisions
 
 Strip the leading `\d+-` numeric prefix from each candidate dir name to get the devloop slug
-(`003-user-auth` → `user-auth`). Flag sibling-vs-sibling collisions and collisions against a
-pre-existing ROADMAP row; present the full `<dir> → <slug>` mapping.
+(`003-user-auth` → `user-auth`). Flag sibling-vs-sibling collisions, collisions against a pre-existing
+ROADMAP row, **and collisions against an existing `specs/<slug>/` directory on disk** (`Glob` them):
+rows are minted by spec, so a discussed-but-unspecced feature has a dir but no row — and a
+pre-existing non-prefixed foreign `specs/<slug>/` carrying its own `spec.md` is exactly the
+case-insensitive clobber the disjoint-slug rule below exists to prevent. Present the full
+`<dir> → <slug>` mapping.
 
 **Disambiguation must stay disjoint from the Spec Kit dir names.** Resolve a collision with a suffix
 (`user-auth-2`) or an attended rename — **never** fall back to the prefixed dir name (`003-user-auth`).
@@ -77,8 +81,12 @@ collisions, and the offer to import all features or a subset.
 
 **Headless degrade (AskUserQuestion unavailable).** A genuine multi-feature import with no
 confirmation available **stops-and-surfaces** — report "N-feature import needs attended confirmation
-— re-run interactively" and write nothing (no ROADMAP row, no IMPORT.md). A lone single feature may
-proceed headless (the same end-state as a `--from` import, which already proceeds headless).
+— re-run interactively" and write nothing (no ROADMAP row, no IMPORT.md). **Any flagged collision
+(step 3) takes the same posture**: collision resolution is attended-only, and proceeding would
+double-import an already-adopted feature, merge two same-slug siblings, or seed into an unrelated
+feature's `specs/<slug>/` dir — report the colliding slug and stop. A lone single feature
+with no collision may proceed headless (the same end-state as a `--from` import, which already
+proceeds headless).
 
 ## Step 5 — mint all rows, lint once, commit — before seeding
 
@@ -113,9 +121,13 @@ missing snapshot — recoverable and visible — rather than the reverse.
 For each confirmed feature, `Write` `specs/<slug>/IMPORT.md` with a `## Source` section, per the
 schema in `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`: the source reference (the
 repo-root path `specs/<NNN-name>/spec.md`) followed by that spec's **whole** content, snapshotted
-verbatim. Unlike a decomposition seed's subset, one Spec Kit feature is already one devloop slice, so
-the whole source belongs in the snapshot. Write only `## Source` — never `## AC mapping`; spec writes
-that later when the slug is driven.
+verbatim **inside a fenced code block** so `## Source` contains no raw `^## ` lines. Unlike a
+decomposition seed's subset, one Spec Kit feature is already one devloop slice, so the whole source
+belongs in the snapshot — but a Spec Kit spec carries its own `^## ` headings (`## Requirements`, …),
+which unfenced would end the `## Source` section early: a boundary-following reader (spec's
+re-authoring read, drive's 2a `sed` range, a later re-import's replace-in-place) would stop at the
+first embedded heading, silently truncating the source. The fence keeps all of them correct. Write
+only `## Source` — never `## AC mapping`; spec writes that later when the slug is driven.
 
 Commit each feature's seed independently, scoped to the slug:
 ```

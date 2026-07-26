@@ -5,6 +5,7 @@ argument-hint: "<feature-name>"
 allowed-tools:
   - Read
   - Write
+  - Edit
   - Glob
   - Grep
   - Bash
@@ -31,7 +32,9 @@ only what informs this feature, never the whole project:
 - `specs/<slug>/IMPORT.md` if present (an imported or decomposed feature) — its
   `## Source` section is the foreign spec's evidence to re-author from (never copy) into this SPEC's
   acceptance criteria; see step 2's import re-authoring rule. Its `## AC mapping` table is this
-  skill's own Output write, not an input.
+  skill's own Output write, not an input — **except on a re-spec**, where the *pre-replacement*
+  mapping is read as provenance (which existing `AC-N` came from which source ordinal) before Output
+  overwrites it; see step 2's re-import re-authoring rule.
 - `specs/<slug>/ASSUMPTIONS.md` if present — defaults already chosen (autonomous discuss, or the
   triage record-as-assumption filter). **Treat each entry as given**: formalize it into the SPEC;
   never re-ask the user what an `A<N>` already decided (re-asking defeats autonomous mode — ship
@@ -42,7 +45,7 @@ only what informs this feature, never the whole project:
   given, ask the user only to fill what the roadmap leaves open. If the row's `status` is `planned`
   (the first drive of a slice earlier carved out by decomposition or import), this is the
   **planned→active** transition: Edit only the `status` cell to `active` (Read the file, Edit only
-  the cell — never regenerate the table, mirroring ship's flip in `skills/ship/SKILL.md:78-79`),
+  the cell — never regenerate the table, mirroring ship's flip in `skills/ship/SKILL.md`),
   preserving `goal`/`risk`/`depends`/`Boundary` as-is — never re-mint (a re-mint would duplicate the
   slug; roadmap-lint rejects that). If `status` is already `active` or `shipped`, leave it
   unchanged — the flip is conditional on `planned` only, so a re-driven `shipped` row (a revision
@@ -103,12 +106,26 @@ only what informs this feature, never the whole project:
    import gate (drive step 2a) are the single surfacing path, so the divergence reaches a human before
    plan without a double prompt. One that references a system absent from this repo is
    **out-of-repo** — record it under `## Out of scope` with that reason too, rather than authoring an
-   unfalsifiable `AC-N` for a system this repo can't check; no devloop `AC-N` is minted for it. Track
+   unfalsifiable `AC-N` for a system this repo can't check; no devloop `AC-N` is minted for it, and its `## AC mapping` row carries `(none)` in the
+   devloop-AC slot (`- **(none) ← <source-ordinal>:** out-of-repo`). Track
    each source AC's resulting devloop `AC-N` (or out-of-scope placement) and coverage state as you go
    — Output writes them into IMPORT.md's `## AC mapping` table, one row per source AC, none silently
    dropped. This shares the bug lane's not-a-verbatim-copy principle below but is not identical: the
    bug lane inverts one AC into its fix, this translates N product-scoped source ACs into devloop's
    falsifiable form.
+
+   **Re-import re-authoring** (a re-spec over an existing `SPEC.md`, after discuss overwrote
+   `## Source`). **Read the existing `## AC mapping` first** — before Output replaces it: that
+   pre-replacement table is the only surviving link from this SPEC's `AC-N`s to the source ordinals
+   they were authored from (the prior snapshot is overwritten; git history is the only other record).
+   Then re-author the revised source under the **Revision rules** (step 3): amend a still-present
+   source AC's devloop `AC-N` in place under its stable ID — PLAN `covers=` and the TDD commit
+   history hang on those IDs — and mint a criterion new to the revised source at the next free
+   `AC-N`; never a cold re-mint. **Withdrawal sweep:** any existing devloop `AC-N` whose source
+   ordinal (per that pre-replacement mapping) no longer appears in the revised `## Source` is
+   **withdrawn** to `## Out of scope` with the reason *"source AC removed in re-import"* — the
+   withdrawal is its record, since the new `## AC mapping` covers exactly the revised source's ACs
+   and a removed ordinal has no row.
 
    On **first** authoring (or a contract **Replace**) of a SPEC whose INTENT carries an
    `## Assessment`, author a **single `AC-1`** in EARS stating the **corrected** behavior under the
@@ -126,13 +143,14 @@ only what informs this feature, never the whole project:
    reproduction itself ("WHEN `<repro>` THE SYSTEM SHALL `<crash>`") would make the crash the
    contract: the `[tdd]` task's RED test would assert the buggy behavior, GREEN would be reached by
    *keeping* the bug, and the real fix would trip verify's gating `contradicts` class
-   (`agents/verifier.md:79-83`) for violating its own SPEC. Stating the corrected behavior instead is
+   (`agents/verifier.md`) for violating its own SPEC. Stating the corrected behavior instead is
    what makes RED-then-GREEN track the fix.
 
-   Scoped to **first authoring and Replace only** — never a revision — so the rule cannot forbid the
-   amend-in-place or `AC-2+` add that a `spec-invalidating` re-gate legitimately needs; a timeless
-   reading would still apply on a re-gate re-spec (discuss's re-entry *replaces* the Assessment, not
-   removes it) and wrongly block the widening.
+   The **single-`AC-1`** rule above (not this fix-not-bug phrasing rule, which binds always) is scoped
+   to **first authoring and Replace only** — never a revision — so it cannot forbid the amend-in-place
+   or `AC-2+` add that a `spec-invalidating` re-gate legitimately needs; a timeless reading would still
+   apply on a re-gate re-spec (discuss's re-entry *replaces* the Assessment, not removes it) and
+   wrongly block the widening.
 
 3. **Assign a stable criterion ID** to each (`AC-1`, `AC-2`, …). Plan, implement, and verify
    reference these IDs to build the trace matrix (criterion ↔ test). Never reuse or renumber an ID
@@ -196,8 +214,9 @@ ask before this commit; declined → report the uncommitted mutation and leave i
 
 **When `IMPORT.md` exists**, write its `## AC mapping` section at this same exit point — one row per
 source AC, in the pinned cross-builder form (drive's safety gate greps it, so match this exactly):
-`- **AC-<devloop-n> ← <source-ordinal>:** <state>` where `<state>` is `covered`, `narrowed`, or
-`out-of-repo` per the coverage step 2 tracked. **On a re-spec** (a `## AC mapping` already exists after
+for a `covered`/`narrowed` row `- **AC-<devloop-n> ← <source-ordinal>:** <state>` (LHS is the
+covering devloop AC's number); for an `out-of-repo` row `- **(none) ← <source-ordinal>:** out-of-repo`
+(no devloop AC minted, LHS is the literal `(none)`) — `<state>` per the coverage step 2 tracked. **On a re-spec** (a `## AC mapping` already exists after
 a re-import), **replace that section in place** — `IMPORT.md` carries exactly one `## AC mapping`;
 appending a second heading leaves the stale prior mapping ahead of it, and drive's 2a `sed -n '/^## AC
 mapping/,/^## /p'` greps from the first heading, silently hiding a narrowed row behind a stale

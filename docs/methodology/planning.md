@@ -136,7 +136,8 @@ sails past; only a run where the system's own state produces the signal exposes 
     have shown, and it forced the split-under-drive cut.
   - **Order:** for any new signal/token/marker crossing a stage boundary, read the emitter's *and*
     consumer's actual invocation → confirm it is parseable, strip-before-slugify-safe, and honored on
-    **every** branch (not just the headless-degrade one) → *then* write it into the plan.
+    **every** branch (not just the headless-degrade one — and on the marker-resume entry path, where
+    a positional gate silently un-fires) → *then* write it into the plan.
 - **Scale the loop to the change's risk — the rigor isn't uniform.** The full apparatus (parallel
   builders, multiple fresh-review rounds, live smoke) is proportionate for a safety gate or a
   load-bearing contract, and over-spend for low-risk prose. Match it to blast-radius: a silent-fail-open

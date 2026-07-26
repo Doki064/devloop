@@ -10,7 +10,8 @@
 //     behavior, byte-identical): all five fields (verdict/severity/confidence/blast-radius/route)
 //     present with an in-enum VALUE TOKEN (trailing prose after the token, e.g. blast-radius's
 //     ` — <evidence>` clause, is not part of the enum match); at most one ## Assessment section per
-//     file (the block is replaced on re-assessment, never appended); and blast-radius carries its
+//     file, each heading byte-exactly `## Assessment` (the block is replaced on re-assessment, never
+//     appended, and a suffixed heading would break drive's prefix sed); and blast-radius carries its
 //     ` — <evidence>` clause for BOTH enum values, zero and wider,
 //   • the RESEARCH.md sibling rules (header mode, Q-id-per-entry, no cross-section duplicate Q,
 //     confidence tags, source shape, greenfield-URL, Unanswered risk:), and a stage=research-gated
@@ -49,16 +50,20 @@ const CATEGORIES = ['goal', 'scope', 'success-criteria', 'constraints', 'integra
 const MAX_QUESTIONS = 10;
 const BASIS_SEP = ' — '; // space + em dash + space (distinct from the `(—)` no-Q marker)
 
-// Lines of the `## <heading>` section: from the heading to the next `## ` header (or EOF). null = absent.
-function section(lines, heading) {
-  const idx = lines.findIndex((l) => l.trim() === heading);
-  if (idx === -1) return null;
+// Body lines of the section whose heading sits at `idx`: up to the next `## ` header (or EOF).
+function sectionAt(lines, idx) {
   const out = [];
   for (let i = idx + 1; i < lines.length; i++) {
     if (/^##\s/.test(lines[i])) break;
     out.push(lines[i]);
   }
   return out;
+}
+
+// Lines of the `## <heading>` section: from the heading to the next `## ` header (or EOF). null = absent.
+function section(lines, heading) {
+  const idx = lines.findIndex((l) => l.trim() === heading);
+  return idx === -1 ? null : sectionAt(lines, idx);
 }
 
 // Parse a markdown table row `| a | b | c |` into trimmed cells (leading/trailing pipe dropped).
@@ -187,11 +192,27 @@ export function lint(intentPath, stage) {
     'blast-radius': ['zero', 'wider'],
     route: ['inline', 'pipeline'],
   };
-  const assessmentHeadingCount = lines.filter((l) => l.trim() === '## Assessment').length;
-  if (assessmentHeadingCount > 1) { // rule 15: at most one ## Assessment section
-    violations.push(`INTENT.md: ${assessmentHeadingCount} ## Assessment sections found — at most one allowed`);
+  // Assessment headings are located PREFIX-shaped (`## Assessment` + a word boundary), matching drive's
+  // consumer `sed -n '/^## Assessment/,/^## /p'`. An exact-match-only search would miss a suffixed
+  // second heading (`## Assessment (re-assessed)`): rule 15 would count 1, the stale exact block would
+  // be the one linted, and drive's sed range would END at the suffixed heading — so the CURRENT verdict
+  // is never read and an `invalid` bug walks through both defenses. A LONE suffixed heading would
+  // likewise skip all three Assessment rules. No prefix-shaped heading at all = not a bug lane = clean.
+  const isAssessmentHeading = (l) => /^## Assessment\b/.test(l.trim());
+  const assessmentHeadings = lines.filter(isAssessmentHeading);
+  if (assessmentHeadings.length > 1) { // rule 15: at most one ## Assessment section
+    violations.push(`INTENT.md: ${assessmentHeadings.length} ## Assessment sections found — at most one allowed`);
   }
-  const assessment = section(lines, '## Assessment');
+  for (const heading of assessmentHeadings) { // rule 15: the heading itself must be byte-exact
+    if (heading.trim() !== '## Assessment') {
+      violations.push(`INTENT.md: malformed Assessment heading '${heading.trim()}' — must be exactly '## Assessment'`);
+    }
+  }
+  // Validate the block under the EXACT heading when there is one, else the prefix-matched one — so a
+  // lone suffixed heading still gets its fields linted rather than skipped.
+  const exactIdx = lines.findIndex((l) => l.trim() === '## Assessment');
+  const bodyIdx = exactIdx !== -1 ? exactIdx : lines.findIndex(isAssessmentHeading);
+  const assessment = bodyIdx === -1 ? null : sectionAt(lines, bodyIdx);
   if (assessment !== null) {
     for (const field of Object.keys(ASSESSMENT_ENUMS)) {
       const fieldLine = new RegExp(`^\\s*-\\s+\\*\\*${field}:\\*\\*\\s*(.*)$`);

@@ -8,7 +8,9 @@
 //   2. slug uniqueness,
 //   3. every `depends` entry ([] or [a, b]) resolves to an existing slug in the table,
 //   4. status in {active, planned, shipped},
-//   5. Boundary cell non-empty per row.
+//   5. Boundary cell non-empty per row,
+//   6. every data row has exactly the six cells,
+//   7. slug cell non-empty per row.
 // A header-only table (no data rows) PASSES — the greenfield scaffold state minted by init.
 //
 // EXIT-CODE PHILOSOPHY (mirrors intent-lint.mjs): this is a GATE, so it exits by outcome, not by "did
@@ -98,6 +100,16 @@ export function lint(roadmapPath) {
 
     // Rule 5: Boundary non-empty.
     if (boundary.trim() === '') violations.push(`ROADMAP.md: row '${label}' Boundary is empty`);
+
+    // Rule 6: exactly the six schema cells. The positional destructure above silently DROPS extras, so
+    // a stray `|` inside Boundary text truncates the row for every reader/renderer while lint reads clean.
+    if (row.length !== HEADER.length) {
+      violations.push(`ROADMAP.md: row '${label}' has ${row.length} cells, expected ${HEADER.length}`);
+    }
+
+    // Rule 7: slug non-empty. A clobbered slug cell makes the row unfindable by spec's planned→active
+    // and ship's →shipped flips, while every other rule still passes.
+    if (slug === '') violations.push(`ROADMAP.md: row ${i + 1} slug cell is empty`);
   }
 
   return violations;

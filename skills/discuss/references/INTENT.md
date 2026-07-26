@@ -59,7 +59,7 @@ current state, not a ledger, the deliberate opposite of `Q<N>`/`D<N>`. Absent se
 today's behavior unchanged.
 
 > Stated exception to discuss's "re-invocation enriches, never clobbers" rule
-> (`skills/discuss/SKILL.md:28-30`): appending would write a **second** `## Assessment` heading.
+> (`skills/discuss/SKILL.md`): appending would write a **second** `## Assessment` heading.
 > intent-lint validates only the first section it finds under a heading, leaving a reader looking at
 > a stale block. Enforced by the lint's at-most-one-`## Assessment` rule.
 

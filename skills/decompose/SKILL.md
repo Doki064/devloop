@@ -5,6 +5,7 @@ argument-hint: "<feature-name>"
 allowed-tools:
   - Read
   - Write
+  - Edit
   - Glob
   - Grep
   - Bash
@@ -50,21 +51,37 @@ slice — that is allowed, and is functionally the same end-state as a `--from` 
 
 For each candidate slice:
 - Derive a slug (lowercase, hyphens — discuss's slugify shape).
-- Read `ROADMAP.md`'s existing slugs and flag any collision — sibling-vs-sibling or against a
-  pre-existing row.
+- Read `ROADMAP.md`'s existing slugs **and `Glob` the existing `specs/*/` directories** — flag any
+  collision: sibling-vs-sibling, against a pre-existing row, or against an on-disk feature dir. A
+  discussed-but-unspecced feature has `specs/<slug>/` but no row yet (spec mints the row), so a
+  row-only scan would seed a foreign `## Source` into a live feature — and a wholesale `Write` there
+  clobbers a discuss-written `## Source` or a spec-written `## AC mapping`.
+- Resolve a confirmed collision with a suffixed slug (`user-auth-2`) or an attended rename — **never**
+  mint a second row for an existing slug (roadmap-lint rejects the duplicate) and never reuse the
+  colliding name (same disambiguation rule as the sibling `adopt` skill).
 - Propose inter-sibling `depends[]` where one slice's scope genuinely depends on another's.
 
+**Coverage floor.** Every source AC must map into exactly one proposed slice — the single-engineer /
+single-repo axis bounds a slice from above, this bounds the set from below. A dropped AC is
+undetectable downstream (spec maps only what it was seeded, so drive's 2a gate stays green over the
+hole). An AC that fits no slice is a **partition error**: rework the proposal, never drop it. Validate
+this **before** the split is confirmed below — once step 3 commits the rows there is no re-split.
+
 Present the proposal via `AskUserQuestion` (recommendation-first): the split, each slug, any flagged
-collision, and proposed `depends[]`. The user confirms, adjusts, or collapses it to 1:1.
+collision, any uncovered AC, and proposed `depends[]`. The user confirms, adjusts, or collapses it to
+1:1.
 
 **Degrade (AskUserQuestion unavailable — a headless/autonomous caller).** Branch on the *computed*
 split, not a fixed default:
-- Computed **1:1** → proceed (nothing to confirm; a single slice is the same end-state as a `--from`
-  import, which already proceeds headless).
-- Computed **N>1** → **STOP-and-surface**: write nothing (no ROADMAP row, no IMPORT.md), report "an
-  N-way decomposition needs attended confirmation — re-run interactively", and stop. Never silently
-  commit an unconfirmed multi-slice split, and never collapse a genuine multi-repo source into one
-  axis-violating slice.
+- Computed **1:1**, no flagged collision, *and* full AC coverage → proceed (nothing to confirm; a
+  single slice is the same end-state as a `--from` import, which already proceeds headless).
+- Computed **N>1**, **or any flagged collision**, **or any source AC covered by no slice** →
+  **STOP-and-surface**: write nothing (no ROADMAP row, no IMPORT.md), report "an N-way decomposition
+  needs attended confirmation — re-run interactively" (or, for a collision, the colliding slug and
+  where it collides; for a partition error, the uncovered AC), and stop. Never silently commit an
+  unconfirmed multi-slice split, never collapse a genuine multi-repo source into one axis-violating
+  slice, and never resolve a collision or a partition error unattended — resolution exists only in
+  the attended arm above.
 
 ## Step 3 — mint all rows, lint once, commit — before seeding
 
@@ -96,9 +113,13 @@ snapshot — recoverable and visible — rather than the reverse.
 For each confirmed slice, Write `specs/<slug>/IMPORT.md` with a `## Source` section, per the schema
 in `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`: the source reference (the handed
 path, or an inline-content marker when there was none) followed by that slice's **subset** of the
-source content — its own In-Scope portion and the acceptance criteria that belong to it, never the
-whole source. An over-broad seed produces over-broad acceptance criteria when that slice is later
-driven; each sibling's snapshot must be its own bounded evidence, not a copy of the parent.
+source content, snapshotted **inside a fenced code block** so `## Source` contains no raw `^## `
+lines (an unfenced source heading ends the section early and silently truncates it for every
+boundary-following reader — spec's re-authoring read, drive's 2a `sed` range, a later re-import's
+replace-in-place). The subset is its own In-Scope portion and the acceptance criteria that belong to
+it — exactly the ACs assigned to that slice in the confirmed step-2 partition — never the whole
+source. An over-broad seed produces over-broad acceptance criteria when that slice is later driven;
+each sibling's snapshot must be its own bounded evidence, not a copy of the parent.
 
 Commit each slice's seed independently, scoped to the slug:
 ```

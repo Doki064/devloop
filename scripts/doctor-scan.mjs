@@ -198,14 +198,20 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
   };
 }
 
+const MODES = ['auto', 'attended'];
+const USAGE = 'usage: doctor-scan.mjs <slug> [--fix] [--mode auto|attended]';
+
 function main() {
   const args = process.argv.slice(2);
   const fix = args.includes('--fix');
   const modeIdx = args.indexOf('--mode');
   const mode = modeIdx !== -1 ? args[modeIdx + 1] : 'attended';
   const slug = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--mode');
-  if (!slug) {
-    console.error('usage: doctor-scan.mjs <slug> [--fix] [--mode auto|attended]');
+  // An out-of-enum --mode (typo, wrong case, missing value) must NEVER fall through: neither the
+  // `mode === 'auto'` nor the `mode === 'attended'` branch would match, silently downgrading an auto
+  // BLOCK to CLEAN. Reject it like intent-lint rejects stage=bogus — usage + exit 1, never a scan.
+  if (!slug || !MODES.includes(mode)) {
+    console.error(USAGE);
     process.exit(1);
   }
   const result = doctorScan(slug, { fix, mode });

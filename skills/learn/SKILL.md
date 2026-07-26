@@ -1,6 +1,6 @@
 ---
 name: learn
-description: This skill should be used when the user wants devloop to comprehend an existing codebase and (re)generate its reference docs — when they say "learn this codebase", "refresh the reference docs", "run a learn pass", or invoke /devloop:learn. Dispatches a single learner agent that reads the repo (CLAUDE.md → code-graph if available → grep/read) and writes docs/learn/*.md (module map, conventions, test shape), then merges any evidence-cited principle proposals into CONSTITUTION.md under skill-side authority and commits the pass. Repo-level, not per-feature: safe to invoke unconditionally — greenfield repos report a clean no-op.
+description: This skill should be used when the user wants devloop to comprehend an existing codebase and (re)generate its reference docs — when they say "learn this codebase", "refresh the reference docs", "run a learn pass", or invoke /devloop:learn. Dispatches a single learner agent that reads the repo (CLAUDE.md → code-graph if available → grep/read) and writes docs/learn/*.md (module map, conventions, test shape), then merges any evidence-cited principle proposals into CONSTITUTION.md under skill-side authority and commits the pass. Repo-level (not per-feature), safe to invoke unconditionally — greenfield repos report a clean no-op.
 argument-hint: "[auto]"
 allowed-tools:
   - Read

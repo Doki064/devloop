@@ -197,6 +197,31 @@ check('rule 5: uncommitted doc whose stamp sha equals HEAD -> stale(uncommitted)
   }
 });
 
+// ---- Ordering: dirty working tree wins over an unparseable stamp (rule 5 before rule 1) ----
+
+check('ordering: dirty doc with unparseable stamp -> stale(uncommitted), not no-stamp-parse', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    writeFile(work, 'README.md', 'hello\n');
+    commitAll(work, 'init');
+    // token present (so not foreign) but sha is not 40 hex -> parseStamp() returns null.
+    // Left uncommitted so the working tree is dirty for this file.
+    writeFile(work, 'docs/learn/OVERVIEW.md', stamp('deadbeef', 'src/'));
+    const r = learnStale(work);
+    const d = findDoc(r, 'docs/learn/OVERVIEW.md');
+    assert.ok(d, 'doc should be present in docs[]');
+    assert.strictEqual(d.status, 'stale');
+    assert.strictEqual(
+      d.reason,
+      'uncommitted',
+      'dirty must win over the unparseable-stamp check, never no-stamp-parse'
+    );
+  } finally {
+    cleanup(work);
+  }
+});
+
 // ---- Rule 6: no stamped docs -> the clean empty state ----
 
 check('rule 6a: absent docs/learn dir -> empty docs[]/foreign[]', () => {
@@ -233,6 +258,71 @@ check('rule 6c: docs/learn contains only unstamped (foreign) files -> empty docs
     const r = learnStale(work);
     assert.deepStrictEqual(r.docs, []);
     assert.deepStrictEqual(r.foreign, ['docs/learn/NOTES.md']);
+  } finally {
+    cleanup(work);
+  }
+});
+
+check('rule 6d: line 1 MENTIONS devloop-learn but does not open with the stamp -> foreign', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    // A repo-authored doc that merely talks about the stamp. An includes()-based ownership test claims
+    // it and queues it for a wholesale learner rewrite — a never-clobber violation.
+    writeFile(work, 'docs/learn/NOTES.md', '# how our devloop-learn stamps work\n\nprose\n');
+    commitAll(work, 'init');
+    const r = learnStale(work);
+    assert.deepStrictEqual(r.docs, []);
+    assert.deepStrictEqual(r.foreign, ['docs/learn/NOTES.md']);
+  } finally {
+    cleanup(work);
+  }
+});
+
+// ---- Unreadable entries: foreign (never-touch direction), never a crash ----
+
+check('unreadable: a DIRECTORY named *.md under docs/learn -> foreign, no crash', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    writeFile(work, 'README.md', 'hello\n');
+    commitAll(work, 'init');
+    fs.mkdirSync(join(work, 'docs', 'learn', 'BUNDLE.md'), { recursive: true });
+    const r = learnStale(work); // readFirstLine throws EISDIR here — must not escape
+    assert.deepStrictEqual(r.docs, []);
+    assert.deepStrictEqual(r.foreign, ['docs/learn/BUNDLE.md']);
+  } finally {
+    cleanup(work);
+  }
+});
+
+check('unreadable: a DANGLING SYMLINK named *.md -> foreign, no crash', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    writeFile(work, 'README.md', 'hello\n');
+    commitAll(work, 'init');
+    fs.mkdirSync(join(work, 'docs', 'learn'), { recursive: true });
+    fs.symlinkSync('./nowhere.md', join(work, 'docs', 'learn', 'LINK.md'));
+    const r = learnStale(work); // readFirstLine throws ENOENT here — must not escape
+    assert.deepStrictEqual(r.docs, []);
+    assert.deepStrictEqual(r.foreign, ['docs/learn/LINK.md']);
+  } finally {
+    cleanup(work);
+  }
+});
+
+check('CLI: unreadable entry -> exit 0, "foreign <file>" printed (no stack trace)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    writeFile(work, 'README.md', 'hello\n');
+    commitAll(work, 'init');
+    fs.mkdirSync(join(work, 'docs', 'learn', 'BUNDLE.md'), { recursive: true });
+    const r = spawnSync('node', [SCRIPT, work], { encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, `expected exit 0, got ${r.status}\n${r.stdout}\n${r.stderr}`);
+    assert.ok(r.stdout.includes('foreign docs/learn/BUNDLE.md'), `got: ${r.stdout}`);
+    assert.strictEqual(r.stderr.trim(), '', `expected no stack trace, got:\n${r.stderr}`);
   } finally {
     cleanup(work);
   }

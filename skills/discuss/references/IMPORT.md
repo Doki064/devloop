@@ -1,6 +1,6 @@
 # IMPORT.md — artifact contract
 
-Foreign-spec import provenance: the source snapshot (from a `--from` import or a decompose seed),
+Foreign-spec import provenance: the source snapshot (from an import or a seed),
 plus the AC-coverage mapping spec re-authors from it. Two sections, one writer per (slug, section) —
 same per-section-single-writer discipline as INTENT.md.
 
@@ -9,11 +9,12 @@ same per-section-single-writer discipline as INTENT.md.
   prior value stays in git history (the durable inter-import diff — there is no automated diff step).
 - **Location:** `specs/<slug>/IMPORT.md` · **Durability:** DURABLE (tracked, retained on ship, never
   archived).
-- **Writers:** discuss writes `## Source` for a whole-source `--from` import; the decompose adapter
-  writes `## Source` for its slices' subset, for a split. spec writes `## AC mapping`. One writer per
-  (slug, section) — discuss or the adapter writes a given slug's `## Source`, never both. On a
-  re-import/re-spec each writer **overwrites its own prior section in place** — the file carries
-  exactly one `## Source` and one `## AC mapping`, never an appended duplicate.
+- **Writers:** discuss writes `## Source` for a whole-source `--from` import; a scaffolding adapter
+  (e.g. `decompose`, `adopt`) writes `## Source` for a seed — a split's subset, or a whole foreign
+  spec. spec writes `## AC mapping`. One writer per (slug, section) — discuss or the adapter writes a
+  given slug's `## Source`, never both. On a re-import/re-spec each writer **overwrites its own prior
+  section in place** — the file carries exactly one `## Source` and one `## AC mapping`, never an
+  appended duplicate.
 
 ```markdown
 # Import: <feature name>
@@ -29,7 +30,7 @@ same per-section-single-writer discipline as INTENT.md.
 - **AC-3 ← AC-5:** out-of-repo
 ```
 
-**`## Source` fields:** the source reference (a `--from` path, or a decompose seed's source
+**`## Source` fields:** the source reference (an import path, or a seed's source
 reference — a path or an inline-content marker), then the source content snapshotted verbatim (or
 a faithful excerpt for a large source) — this is the byte base a later re-import replaces (its prior
 value in git history is the durable inter-import diff).

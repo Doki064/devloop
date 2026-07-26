@@ -12,8 +12,8 @@
 ```
 
 **Writer discipline:** the **file** is created only by `init` (single file-creator); rows are
-minted by `spec` (`active`) and the decompose adapter (`planned`, for a split), **updated by
-`spec`**, and each row's `status` flipped by `spec` and `ship`. Allowed
+minted by `spec` (`active`) and a scaffolding adapter (e.g. `decompose`, `adopt`) (`planned`, for a
+split or import), **updated by `spec`**, and each row's `status` flipped by `spec` and `ship`. Allowed
 `status` values: `planned` → `active` → `shipped`. A `planned` row is seeded when a feature is
 decomposed or imported into sub-slices not yet driven. `spec` flips `planned` → `active` on the
 first drive of that slug; `ship` flips `active` → `shipped`.

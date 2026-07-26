@@ -44,8 +44,8 @@ call returns `No such tool available: AskUserQuestion`).
 
 3. **Write only the missing durables**, each per its contract:
    - **ROADMAP.md** — header row + separator row only, no data rows (a valid state; the lint passes
-     it). Format: `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`. spec (or the decompose
-     adapter, for a decomposition) mints the first row.
+     it). Format: `${CLAUDE_PLUGIN_ROOT}/skills/init/references/ROADMAP.md`. spec (or a scaffolding
+     adapter) mints the first row.
    - **CONSTITUTION.md** — thin and forward-looking, per
      `${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONSTITUTION.md`. **Hybrid-by-mode:** interactive →
      propose a default principle set (AskUserQuestion) and write what the user confirms/edits;
@@ -80,5 +80,11 @@ call returns `No such tool available: AskUserQuestion`).
 State the next step: `/devloop:drive <feature-name>` (the driver auto-runs init when a repo is
 un-bootstrapped, so a standalone init is optional). **Brownfield** additionally hints
 `/devloop:learn` to enrich `CONSTITUTION.md` and generate the `docs/learn` reference docs from the
-existing repo (drive auto-runs it on the next `drive` anyway, so this is optional too). Report which
-durables were created vs kept and the classification, so the user sees exactly what changed.
+existing repo (drive auto-runs it on the next `drive` anyway, so this is optional too), and ALWAYS
+includes this adopt pointer in the report — init never detects framework markers itself, so the
+condition is phrased to the user, not evaluated by init: "If this repo carries specs from a prior
+spec-driven framework (e.g. Spec Kit), `/devloop:adopt` imports them."
+<!-- hardened: named exact string (release smoke L6: both init runs read the old "if the repo
+carries prior-framework specs" as a skip condition and dropped the hint) -->
+Report which durables were created vs kept and the classification, so the user sees exactly what
+changed.

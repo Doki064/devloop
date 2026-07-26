@@ -32,7 +32,8 @@ Each stage remains runnable standalone (`/devloop:<stage> <feature>`); drive jus
 the path never corrupts the slug. `--from <path>` set → thread `<path>` to discuss at step 0a below;
 absent → no import, drive runs as today. The feature name is the remainder of `$ARGUMENTS` (or
 inferred from the conversation / asked when empty, model-invoked). Slugify it (lowercase, hyphens) →
-`<slug>`. Pass the **raw feature name** to each stage skill (they slugify themselves identically); use
+`<slug>` — never `active` or `heal-active` (reserved machine-state slugs); a collision suffixes
+`-feature`. Pass the **raw feature name** to each stage skill (they slugify themselves identically); use
 `<slug>` only for drive's own git/glob operations (branch name, `specs/<slug>/` gates, artifact commit).
 
 ## Process
@@ -42,8 +43,9 @@ failure shows exactly where it stopped. Mark each done as its gate passes.
 
 **Precondition — bootstrap the repo if needed, before step 1.** Drive needs a base commit to branch
 from and the project durables its stages read. Check for an **unborn HEAD**
-(`git rev-parse --verify --quiet HEAD` fails) **or** a **missing `ROADMAP.md`/`CONSTITUTION.md`** at
-the repo root. On **either**, invoke the `init` skill (Skill tool) — hybrid-by-mode: interactive
+(`git rev-parse --verify --quiet HEAD` fails) **or** a **missing
+`.devloop/ROADMAP.md`/`.devloop/CONSTITUTION.md`**. On **either**, invoke the `init` skill (Skill
+tool) — hybrid-by-mode: interactive
 offers to bootstrap; autonomous runs it and notifies. init scaffolds only what is missing and commits
 the scaffold. It is **idempotent by artifact presence** (no `.done` marker), so both files present
 **and** HEAD existing is a clean skip, not a re-scaffold. This runs **before** the pre-resume doctor
@@ -55,7 +57,7 @@ failed — **stop immediately** (fail closed): drive cannot branch from an unbor
 **Learn pass (brownfield reference docs, auto-refresh) — same precondition window, right after init.**
 Classify the repo the same way init does (`skills/init/SKILL.md`'s deterministic floor + model-judgment
 rule: production source present → brownfield; devloop's own artifacts — `specs/`, `.devloop/`,
-`ROADMAP.md`, `CONSTITUTION.md`, `CLAUDE.md` — are excluded from the signal). A greenfield repo has
+`CLAUDE.md` — are excluded from the signal). A greenfield repo has
 nothing for learn to read, so drive never invokes it there (no per-run no-op skill load).
 - **No stamped `docs/learn/*.md` doc exists** (detect: Glob `docs/learn/*.md`, a stamped doc's
   line 1 starts `<!-- devloop-learn:` — the stamp contract, `skills/learn/references/LEARN.md`;
@@ -65,7 +67,7 @@ nothing for learn to read, so drive never invokes it there (no per-run no-op ski
   this pass existed (backfill — init's brownfield report already hints at this).
 - **A stamped doc exists** → run `node ${CLAUDE_PLUGIN_ROOT}/scripts/learn-stale.mjs`. Its exit code
   alone is not the trigger — read the per-doc reason it prints: invoke `learn` (refresh) iff
-  `specs/<slug>/plan.done` is **absent**, **or** any doc's reason is `uncommitted`. When `plan.done` is
+  `.devloop/state/<slug>/plan.done` is **absent**, **or** any doc's reason is `uncommitted`. When `plan.done` is
   present and every stale reason is `drift`/`no-stamp-parse`/`unknown-sha`, **suppress** the invoke —
   those docs are already committed (they cannot trip the pre-resume doctor's dirty-tree BLOCK below), so
   they surface instead as doctor's standalone `staleLearnDocs` advisory (`agents/doctor.md`) rather than
@@ -87,7 +89,7 @@ nothing for learn to read, so drive never invokes it there (no per-run no-op ski
   feature branch on a pre-plan resume (a cosmetic commit riding the eventual PR, accepted — regenerable
   content strands nothing if the feature is abandoned).
 - **The re-gate routes deliberately re-open this trigger:** both the plan-only route and the global
-  re-gate route (below, under Re-entry routing) `rm -f specs/<slug>/plan.done` as part of invalidating
+  re-gate route (below, under Re-entry routing) `rm -f .devloop/state/<slug>/plan.done` as part of invalidating
   the stale markers — that re-opens the refresh window before the planner re-consumes the docs on its
   next run. Intentional, not a loop to bound further: one refresh per `plan.done`-absence window.
 
@@ -97,30 +99,31 @@ so learn's own commit never trips doctor's dirty-tree scan. Like init and the fe
 **always runs regardless of resume entry** — a resume entering at `implement` still needs this check to
 run so an interrupted learn pass (standalone or otherwise) self-heals before doctor sees the tree.
 
-**Mark the active feature** (so a later doctor/resume knows what's mid-flight — machine state, `.devloop/`
+**Mark the active feature** (so a later doctor/resume knows what's mid-flight — machine state, `.devloop/state/`
 is gitignored): `printf '%s' <slug> | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-.devloop/active` (overwrite; **no** `--once`). A nonzero exit is a **warning, not a stop** — the pointer
+.devloop/state/active` (overwrite; **no** `--once`). A nonzero exit is a **warning, not a stop** — the pointer
 aids the pre-resume doctor (below) and a later resume; this run reads markers directly.
 `${CLAUDE_PLUGIN_ROOT}` resolves to the plugin dir (the plugin-wide convention), so the shared
 `scripts/atomic-write.mjs` is reachable from any target project.
 
-**Pre-resume health check (doctor).** If **any** `specs/<slug>/*.done` marker exists — i.e. this is a
+**Pre-resume health check (doctor).** If **any** `.devloop/state/<slug>/*.done` marker exists — i.e. this is a
 resume; a fresh run has none, so it pays nothing — invoke the `doctor` skill (Skill tool) with the slug,
 `--mode auto --fix`, **before** computing entry. doctor reasoning-blindly checks the resume-core state
 (marker/artifact consistency, dirty tree, git hygiene) and applies only work-safe fixes (deletes an
 orphaned marker, clears a stale pointer — it **preserves** a dirty tree, never discards):
 - **`CLEAN`/`ISSUES`** (any safe fixes applied) → continue; compute entry against the now-consistent state.
-- **`BLOCK`** → **STOP** and surface doctor's reason (a dirty tree to commit/stash, committed `.done`
-  markers to gitignore, or an inconsistency it could not safely repair). Do not resume over a `BLOCK` —
+- **`BLOCK`** → **STOP** and surface doctor's reason (a dirty tree to commit/stash, tracked
+  `.devloop/state/` files to `git rm --cached` (the fence already ignores them, so a tracked one was
+  force-added), or an inconsistency it could not safely repair). Do not resume over a `BLOCK` —
   this is the self-heal-or-fail-closed boundary the raw fail-closed check below used to dead-end at.
 
-**Fresh-run reset of the re-plan one-shots.** On a fresh run — **no** `specs/<slug>/*.done` marker
+**Fresh-run reset of the re-plan one-shots.** On a fresh run — **no** `.devloop/state/<slug>/*.done` marker
 **other than `ship.done`** exists (the pre-resume-doctor condition above, with `ship.done` carved
 out: a shipped feature entering a **revision cycle** has that marker and nothing else, and it earns
-a fresh budget exactly like a never-driven feature) — `rm -f .devloop/<slug>.heal-replan
-.devloop/<slug>.plan-replan`: a new drive of this feature earns a full heal-escalation budget and a
+a fresh budget exactly like a never-driven feature) — `rm -f .devloop/state/<slug>.heal-replan
+.devloop/state/<slug>.plan-replan`: a new drive of this feature earns a full heal-escalation budget and a
 full plan-only re-plan budget. Both one-shots (written by **Heal escalation** and **return site 3**
-below) live under `.devloop/`, so they **survive a resume** but never a fresh run.
+below) live under `.devloop/state/`, so they **survive a resume** but never a fresh run.
 
 **Import runs (`--from`) — guard the source, then branch first.** When `--from` is set (a fresh
 import or a re-import alike), **guard the source path first** — `[ -r <path> ]`; missing or
@@ -144,15 +147,16 @@ the pre-branch state.
 exists, this is a re-import of a previously imported slug, not a fresh import: the revised source must
 re-flow through the front door. After step 1's branch (above), invalidate the front-door and
 downstream markers so entry recomputes to
-discuss and spec re-authors against the new source: `rm -f specs/<slug>/discuss.done
-specs/<slug>/research.done specs/<slug>/spec.done specs/<slug>/plan.done specs/<slug>/implement.done
-.devloop/<slug>.heal-replan .devloop/<slug>.plan-replan` — markers only, never artifacts
+discuss and spec re-authors against the new source: `rm -f .devloop/state/<slug>/discuss.done
+.devloop/state/<slug>/research.done .devloop/state/<slug>/spec.done .devloop/state/<slug>/plan.done
+.devloop/state/<slug>/implement.done
+.devloop/state/<slug>.heal-replan .devloop/state/<slug>.plan-replan` — markers only, never artifacts
 (`IMPORT.md`/`SPEC.md` stay on disk). The
 two leading markers (`discuss.done research.done`) are invalidated **on top of** the five the global
 re-gate also clears, because a revised source means the front door itself must be re-evaluated, not just
-the downstream contract. The two trailing `.devloop/` one-shots reset the heal-escalation and
+the downstream contract. The two trailing `.devloop/state/` one-shots reset the heal-escalation and
 plan-only re-plan budgets (a revised source is a changed contract → fresh budgets, same reason as the
-global re-gate). `.devloop/<slug>.import-ack` is deliberately **not** in this list: it is keyed on the
+global re-gate). `.devloop/state/<slug>.import-ack` is deliberately **not** in this list: it is keyed on the
 `IMPORT.md` hash, which a real re-import changes anyway (its lifecycle below). discuss then
 re-runs at step 0a with the `--from <path>` already threaded (Inputs, above), Reads the revised source,
 and overwrites `## Source` (its Import mode). Discuss's own re-import step clears the downstream
@@ -167,17 +171,18 @@ of an already-*shipped* slug additionally surfaces via the **Revision-cycle disc
 
 **Resume entry — skip stages already completed.** drive is resumable by re-invocation: a run cut short
 (context limit, Ctrl-C, crash) is continued by running `/devloop:drive <feature>` again. Each stage drops a
-write-once `specs/<slug>/<stage>.done` marker (via the same helper) as its gate clears. Compute
+write-once `.devloop/state/<slug>/<stage>.done` marker (via the same helper) as its gate clears. Compute
 **entry = the first of [discuss, research, spec, plan, implement] whose `.done` marker is absent**
 (all five present → enter at step 6 to reconfirm), then **skip only the stages strictly before
 `entry` and run `entry` onward** — `entry` is the sole governing rule. Do **not** skip a later stage
 just because its marker happens to be present: markers are best-effort, so a lost earlier marker can
 leave a non-monotonic set (e.g. `spec.done` missing but `plan.done` present); re-running from `entry`
 regenerates the downstream artifacts and never runs a stage against a now-stale upstream one.
-**Revision-cycle disclosure:** if `specs/<slug>/ship.done` exists and none of the five pipeline
+**Revision-cycle disclosure:** if `.devloop/state/<slug>/ship.done` exists and none of the five pipeline
 markers are present, entry still computes to `discuss` as above — no gate, no refusal, no new logic —
 but report it as a revision, not a fresh run: "previously shipped — starting a revision cycle over the
-existing SPEC" (a post-archive feature has only `SPEC.md` + `ship.done` (+ `IMPORT.md` when imported) left under `specs/<slug>/`, and
+existing SPEC" (a post-archive feature has only `SPEC.md` (+ `IMPORT.md` when imported) left under
+`specs/<slug>/`, with `ship.done` under `.devloop/state/<slug>/`, and
 discuss/spec's revise-not-replace rules take over from there).
 **Marker semantics — a stated asymmetry:** `discuss.done`/`research.done` are **evaluation markers**
 — they assert the stage's requirement was *evaluated and satisfied* at that point, **not** that an
@@ -200,8 +205,8 @@ No rows for the front-end markers: there is no artifact whose absence invalidate
 `research.done` (the evaluation-marker asymmetry above).
 
 Any required upstream artifact missing while its `.done` marker is present → **STOP**: `inconsistent
-resume state: <file> is missing but <stage>.done is present. Delete specs/<slug>/<stage>.done to force a
-clean re-run` (the pre-resume doctor above normally repairs this by deleting the orphaned marker — this
+resume state: <file> is missing but <stage>.done is present. Delete .devloop/state/<slug>/<stage>.done to
+force a clean re-run` (the pre-resume doctor above normally repairs this by deleting the orphaned marker — this
 is a cheap secondary guard for the case doctor was unavailable or degraded). Do not guess; do not proceed.
 
 0a. **discuss** — invoke the `discuss` skill (Skill tool) with the feature name, plus the `--from`
@@ -239,7 +244,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
 
     **On pass, drop the marker:** `date -u
     +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-    specs/<slug>/discuss.done --once` (nonzero → warn, don't stop). *(Skipped entirely when resuming
+    .devloop/state/<slug>/discuss.done --once` (nonzero → warn, don't stop). *(Skipped entirely when resuming
     past discuss; the global re-gate below re-runs this gate on a re-entry.)*
 
 0b. **research** — gate **owed-then-satisfied**: ask whether research is *owed* before whether it is
@@ -254,7 +259,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
       whole-file grep would false-trigger on an Answer whose prose cites `route=research` and send
       drive into research with zero coverable questions). No hit, or no INTENT.md → research is
       **not owed**: skip the stage and **drop the marker** — `date -u +%Y-%m-%dT%H:%M:%SZ | node
-      ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs specs/<slug>/research.done --once` (nonzero →
+      ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs .devloop/state/<slug>/research.done --once` (nonzero →
       warn; the marker records "requirement evaluated", not "artifact produced").
     - **Owed:** run `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md
       stage=research`. Exit 0 (a resume where RESEARCH.md already covers the ledger) → skip the
@@ -290,7 +295,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    stage's inner loop, this is drive's gate, and it is what confirms a re-gated revision actually
    carried the discovery). INTENT absent → nothing to join, skip the lint. **On pass, drop the marker:** `date -u
    +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-   specs/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
+   .devloop/state/<slug>/spec.done --once` (nonzero exit → warn, don't stop — a lost marker only re-runs spec
    next resume). *(Skipped entirely when resuming past spec.)*
 
 2a. **Import safety gate** (fires whenever an imported or seeded IMPORT.md exists). Like step 1 this
@@ -306,7 +311,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     `discuss --from` onto an already-past-spec slug leaves the downstream markers intact, so entry
     computes past spec): **stop** rather than proceed (a silent proceed is the
     one outcome this gate forbids), naming both readings — the second is repaired by
-    `rm -f specs/<slug>/spec.done` and a re-drive, which re-authors the mapping from the new source.
+    `rm -f .devloop/state/<slug>/spec.done` and a re-drive, which re-authors the mapping from the new source.
     **Present:** then **both section counts must be exactly one** —
     `[ "$(grep -c '^## AC mapping' specs/<slug>/IMPORT.md)" -eq 1 ]` and the same for `^## Source`.
     Not exactly one → **stop**: *section count violates the exactly-one invariant — duplicate, or
@@ -328,9 +333,9 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     '^[[:space:]]*-[[:space:]]+\*\*.*:\*\*[[:space:]]+(narrowed|out-of-repo)'`. A hit (a source AC
     mapped `narrowed` or `out-of-repo`, never fully `covered`) → the divergence must reach a human
     before the pipeline proceeds — **unless it already has**:
-    - **Already acknowledged?** `.devloop/<slug>.import-ack` holds the `git hash-object` of the
+    - **Already acknowledged?** `.devloop/state/<slug>.import-ack` holds the `git hash-object` of the
       `IMPORT.md` whose divergence a human accepted. Marker present **and** its content equal to the
-      file's current hash — `[ "$(cat .devloop/<slug>.import-ack 2>/dev/null)" = "$(git hash-object
+      file's current hash — `[ "$(cat .devloop/state/<slug>.import-ack 2>/dev/null)" = "$(git hash-object
       specs/<slug>/IMPORT.md)" ]` — → disclose one line ("import divergence previously acknowledged —
       proceeding") and fall through to plan. The hash covers the **whole file, not the mapping
       section**: a revised source can change what a source AC *says* while re-narrowing to
@@ -340,12 +345,12 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
       autonomous degrade: **AskUserQuestion available → interactive; unavailable → autonomous.**
       Never substitute a prose question for either arm.
     - **Interactive, not acknowledged** → **AskUserQuestion**: accept the recorded divergence, or stop
-      to revise. **Accept** → write the ack (`mkdir -p .devloop && git hash-object
-      specs/<slug>/IMPORT.md > .devloop/<slug>.import-ack`) and fall through to plan. **Stop to
+      to revise. **Accept** → write the ack (`mkdir -p .devloop/state && git hash-object
+      specs/<slug>/IMPORT.md > .devloop/state/<slug>.import-ack`) and fall through to plan. **Stop to
       revise** → stop via the **Stop report** below.
     - **Autonomous, not acknowledged** → **stop** via the **Stop report** rather than assuming the
       narrowing is acceptable, naming the ack command verbatim as the way to accept it and re-run:
-      `mkdir -p .devloop && git hash-object specs/<slug>/IMPORT.md > .devloop/<slug>.import-ack`.
+      `mkdir -p .devloop/state && git hash-object specs/<slug>/IMPORT.md > .devloop/state/<slug>.import-ack`.
 
     On any stop here, do not proceed to plan. The ack is **self-invalidating**: a re-spec that changes
     the mapping, or any re-import (it overwrites `## Source`), changes the file hash and the gate stops
@@ -390,8 +395,9 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
         the deliberate inverse of the self-heal loop's fail-closed exhaustion in step 6a).
    **Loop terminal (any `continue`).** A `continue` is only reachable *after* this iteration's plan-verify
    PASS (a BLOCK stops the loop above), so the plan stage has cleared its gate. **Drop the marker now:**
-   `date -u +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs specs/<slug>/plan.done
-   --once` (nonzero → warn). The marker means *plan stage cleared incl. its gate*; dropping it only here
+   `date -u +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
+   .devloop/state/<slug>/plan.done --once` (nonzero → warn). The marker means *plan stage cleared
+   incl. its gate*; dropping it only here
    (never on a per-iteration PASS) keeps a resume from skipping into implement over a re-plan's live BLOCK.
    Any findings still present are advisory (surfaced + in REVIEW.md) — they never block the seam.
 
@@ -400,19 +406,19 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    line, route **immediately** on the tier word — never fall through to verify first, which would only
    self-rescue via step 6a after a wasted verify cycle. `spec-invalidating` → the **global re-gate**
    (below); `plan-only` → the **plan-only route** (below), **at most once per contract version**,
-   gated on the one-shot `.devloop/<slug>.plan-replan`:
+   gated on the one-shot `.devloop/state/<slug>.plan-replan`:
    - **absent** → record it (`date -u +%Y-%m-%dT%H:%M:%SZ | node
-     ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs .devloop/<slug>.plan-replan`, nonzero → warn,
+     ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs .devloop/state/<slug>.plan-replan`, nonzero → warn,
      don't stop) and take the route.
    - **present** → the same plan-tier discovery is cycling past an already-spent re-plan → **stop and
      surface** the REGATE line verbatim via the **Stop report** below (the escalation shape heal
      exhaustion uses; a `cmp` bound would miss plan oscillation — each re-plan differs, same REGATE
      forever). Next command in the report: fix the plan-tier issue, or `rm
-     .devloop/<slug>.plan-replan` to grant one more.
+     .devloop/state/<slug>.plan-replan` to grant one more.
 
    This gate lives **here, in return site 3's arm only**. **Heal escalation**'s entry to the same
    plan-only route below carries its own contractually-granted re-plan, gated on
-   `.devloop/<slug>.heal-replan` alone, and must never be blocked by a spent `plan-replan`.
+   `.devloop/state/<slug>.heal-replan` alone, and must never be blocked by a spent `plan-replan`.
 
    Otherwise (no REGATE line), if the implementer
    reports a task it could **not** drive to GREEN (or a test command that errors), **early-exit**
@@ -422,13 +428,14 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    artifact gate for the implement seam**, not the implementer's word — it reasoning-blindly grades
    real test output + git. Read `specs/<slug>/VERIFY.md`: `## Verdict` **PASS** → the seam clears; **drop
    the marker** `date -u +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-   specs/<slug>/implement.done --once` (nonzero → warn), then go to step 7. The marker lands on verify
+   .devloop/state/<slug>/implement.done --once` (nonzero → warn), then go to step 7. The marker lands on verify
    PASS, not on the implementer returning — implement isn't "done" until GREEN.
    **On FAIL or any BLOCK**, branch on how this run reached step 6:
    - **Resumed with `implement.done` already present** (entered here without running implement this
      invocation): this is a **regression** — the marker asserts the feature *was* GREEN, so a FAIL is a
      broken premise, not a fresh failure. **STOP** (fail-closed): `previously-completed feature now fails
-     verify — state changed under resume; inspect, or delete specs/<slug>/implement.done to re-heal`. Do
+     verify — state changed under resume; inspect, or delete .devloop/state/<slug>/implement.done to
+     re-heal`. Do
      **not** silently re-enter the heal loop (auto-healing would misreport a lost-commits regression as a
      re-plan coverage gap).
    - **Otherwise** (implement ran this invocation, `implement.done` absent) → enter the **self-heal
@@ -437,7 +444,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
 6a. **Self-heal loop** (replaces the Phase-1 report-and-stop). Compute the **failing set** = the
     VERIFY.md `## Trace matrix` rows whose `result` is **not** `PASS`/`MANUAL`, plus any BLOCK rows
     under `## Unmapped`. Then loop, **cap 3 attempts**:
-    1. **Arm the guard** — `mkdir -p .devloop && : > .devloop/heal-active` (rewrite it fresh each
+    1. **Arm the guard** — `mkdir -p .devloop/state && : > .devloop/state/heal-active` (rewrite it fresh each
        attempt; its mtime is the guard's liveness signal). While it exists the `heal-guard` hook
        freezes the SPEC + this feature's tests, so the re-implement can change **only code** — it
        cannot reward-hack the reasoning-blind verifier by weakening a test.
@@ -446,7 +453,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
        `feat(<scope>)`. **If it returns stop-and-surface (return site 4 of 5)** — a heal-mode BLOCK
        carries a `REGATE` line naming its tier: `plan-only` (e.g. a failing AC with **no committed
        test** — a coverage/plan gap it must not paper over) or `spec-invalidating` (the only
-       possible fix is a test/SPEC change) — first disarm the guard (`rm -f .devloop/heal-active`,
+       possible fix is a test/SPEC change) — first disarm the guard (`rm -f .devloop/state/heal-active`,
        sub-step 3's every-exit rule), then route on the tier word: `plan-only` → the **heal
        escalation** (below — one automatic re-plan, at most once per contract version);
        `spec-invalidating` →
@@ -454,7 +461,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
        **no** REGATE line (e.g. a fix that cannot reach GREEN) → disarm the guard and **stop** via the
        **Stop report** (below), reporting it verbatim — distinct from a no-progress abort, and not
        escalated: the implementer gave up without a tier, so there is nothing to auto-route.
-    3. **Disarm the guard** — `rm -f .devloop/heal-active`, on **every** path out of the attempt
+    3. **Disarm the guard** — `rm -f .devloop/state/heal-active`, on **every** path out of the attempt
        (normal and error), so a later standalone `implement` never inherits a stale freeze.
     4. **Re-verify** — invoke `verify stage=impl` again; recompute the failing set from the new
        VERIFY.md. `## Verdict` **PASS** → healed; **drop `implement.done`** (same command as step 6),
@@ -464,26 +471,27 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
        signal, deliberately *not* escalated (escalation is the cap's job; a mixed set with one
        un-healable AC surfaces the whole set here). Otherwise loop, up to the cap.
     **Exhausted** (3 attempts, still failing) → the loop gave up in-place → **heal escalation**
-    (below): classify the residual failure and route it once. Always leave `.devloop/heal-active`
+    (below): classify the residual failure and route it once. Always leave `.devloop/state/heal-active`
     cleared when the loop ends.
 
 **Heal escalation** (the self-heal loop gave up in-place — reached from 6a's cap-3 **Exhausted**
 terminal, and the routing target for return site 4's `plan-only`). The steal from superpowers' "3+
-failed fixes → question the architecture": **one automatic re-plan, then stop**. `.devloop/heal-active`
+failed fixes → question the architecture": **one automatic re-plan, then stop**. `.devloop/state/heal-active`
 is already cleared (6a sub-step 3) before you arrive here; the classify-only pass below re-arms and
 disarms it around its own invocation, and nothing else here arms it.
 1. **Get the tier** — drive routes by the tier word only; the *implementer* classifies (same division
    of labor as return site 4):
    - **From return site 4** the tier is already in hand (its `REGATE <tier>:` line) — use it, skip to 2.
    - **From cap-3 Exhausted** no REGATE was surfaced (a proactive one would have routed via return site
-     4 before the cap). **Arm the guard for the pass** — `mkdir -p .devloop && : > .devloop/heal-active`
+     4 before the cap). **Arm the guard for the pass** — `mkdir -p .devloop/state && : >
+     .devloop/state/heal-active`
      (the pass writes nothing by contract, so the freeze costs it nothing and makes the promise
      hook-enforced rather than prose) — then invoke the `implement` skill with the **`heal`** token
      and an explicit *classify-only* instruction: heal is exhausted after 3 attempts, the failing rows
      are `<the failing set>`, **do not attempt further fixes or commits** — return the single `REGATE
      <plan-only|spec-invalidating>: <discovery + evidence> — <what it invalidates>` line the driver
      will route on (its Heal-mode / Edge-cases contract already defines exactly these two lines).
-     **Disarm on every path out of the pass** — `rm -f .devloop/heal-active`, normal or error, the
+     **Disarm on every path out of the pass** — `rm -f .devloop/state/heal-active`, normal or error, the
      same every-exit rule as 6a sub-step 3, so a later standalone `implement` never inherits a stale
      freeze. A return carrying **no parseable `REGATE <tier>` line** (the same shape return site 4
      handles explicitly) → disarm, then **stop** via the **Stop report** below with the exhausted
@@ -496,13 +504,13 @@ disarms it around its own invocation, and nothing else here arms it.
      it — the "wider radius stops immediately" path needs no heal-specific counter, so this rider adds
      none there.
    - **`plan-only`** → **one automatic re-plan, at most once per contract version**, gated on
-     `.devloop/<slug>.heal-replan` **alone** (never on `.devloop/<slug>.plan-replan` — return site 3's
+     `.devloop/state/<slug>.heal-replan` **alone** (never on `.devloop/state/<slug>.plan-replan` — return site 3's
      one-shot; this entry to the plan-only route deliberately bypasses it):
      - **absent** → the *first* heal-escalation re-plan. Record it, then re-plan **silently** (no chat
        notification — the auto re-gate's durable trace is the revised `PLAN.md` the plan-only route
        writes, plus this marker; a chat line would bury under the run's output): `date -u
        +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-       .devloop/<slug>.heal-replan` (nonzero → warn, don't stop), then take the **plan-only route**
+       .devloop/state/<slug>.heal-replan` (nonzero → warn, don't stop), then take the **plan-only route**
        (below) with the REGATE line's discovery text.
        <!-- ponytail: one-shot, hardcoded 1 — deterministic, worst case two implement+verify+heal
             cycles. Heal cycles are expensive with no clean strict-progress metric, so decision 4 chose
@@ -512,28 +520,28 @@ disarms it around its own invocation, and nothing else here arms it.
        actively** (the **Stop report** below): one auto re-plan didn't clear it, so a human decides.
        Do **not** re-plan again. Durable record: the marker (present) + `specs/<slug>/VERIFY.md`'s
        failing rows. Next command in the report: fix the underlying issue then re-run
-       `/devloop:drive <feature>` — or `rm .devloop/<slug>.heal-replan` to grant one more auto re-plan.
+       `/devloop:drive <feature>` — or `rm .devloop/state/<slug>.heal-replan` to grant one more auto re-plan.
 
-**Marker lifecycle — the two re-plan one-shots.** Both are machine state (`.devloop/` is
+**Marker lifecycle — the two re-plan one-shots.** Both are machine state (`.devloop/state/` is
 gitignored-equivalent, and doctor treats it as machine-noise, so neither needs a doctor or gitignore
 change).
 
-`.devloop/<slug>.heal-replan` — existence = "the one heal-escalation auto re-plan for this contract
+`.devloop/state/<slug>.heal-replan` — existence = "the one heal-escalation auto re-plan for this contract
 version has been consumed."
 - **Written** — in the `plan-only`/absent branch above.
-- **Survives a resume** — never cleared while any `specs/<slug>/*.done` marker other than `ship.done`
+- **Survives a resume** — never cleared while any `.devloop/state/<slug>/*.done` marker other than `ship.done`
   is present.
 - **Reset** — on a genuine **global re-gate** (its own sub-step 1 below rm's it — a changed contract earns a
   fresh heal budget), on a **re-import** (the Re-import re-entry above rm's it, same reason), and at
   the top of a **fresh run** (the Fresh-run reset above — which a revision cycle over a shipped slug
   reaches, `ship.done` alone being carved out of that condition).
 
-`.devloop/<slug>.plan-replan` — existence = "the one plan-only re-plan return site 3 grants for this
+`.devloop/state/<slug>.plan-replan` — existence = "the one plan-only re-plan return site 3 grants for this
 contract version has been consumed." Identical lifecycle: written in return site 3's `plan-only`/absent
 arm (never by **Heal escalation**), survives a resume, reset by the global re-gate, the re-import
 re-entry, and the fresh-run reset.
 
-**Marker lifecycle — `.devloop/<slug>.import-ack`.** Same machine-state posture, but its content is a
+**Marker lifecycle — `.devloop/state/<slug>.import-ack`.** Same machine-state posture, but its content is a
 `git hash-object` of `specs/<slug>/IMPORT.md`, not a timestamp — so it self-invalidates instead of
 being cleared: written by step 2a's acknowledgment path, read only there, absent from **every** `rm`
 list and from the fresh-run reset (an unchanged IMPORT.md means an unchanged accepted divergence).
@@ -545,7 +553,8 @@ Markers only, never artifacts.
 never emits it). The SPEC holds; the PLAN is invalidated. Quote the REGATE line **verbatim** when
 reporting — drive reads only its tier word and treats the rest as prose (nothing splits on the
 interior ` — `):
-1. **Invalidate the plan-stage markers:** `rm -f specs/<slug>/plan.done specs/<slug>/implement.done`
+1. **Invalidate the plan-stage markers:** `rm -f .devloop/state/<slug>/plan.done
+   .devloop/state/<slug>/implement.done`
    (`implement.done` is normally absent — it drops only on verify PASS — but a non-monotonic resume
    set can leave a stale one; markers only, never artifacts).
 2. **Re-plan:** invoke the `plan` skill with the **`replan`** token **plus the REGATE line's
@@ -560,16 +569,17 @@ interior ` — `):
 **Global re-gate** (from return sites 1–5 — any `REGATE spec-invalidating`). The contract itself is
 in doubt; fold the discovery back through the front door. Quote the REGATE line **verbatim** in every
 report (same prose rule as above):
-1. **Invalidate the stale markers:** `rm -f specs/<slug>/spec.done specs/<slug>/plan.done
-   specs/<slug>/implement.done .devloop/<slug>.heal-replan .devloop/<slug>.plan-replan` — markers
+1. **Invalidate the stale markers:** `rm -f .devloop/state/<slug>/spec.done
+   .devloop/state/<slug>/plan.done .devloop/state/<slug>/implement.done
+   .devloop/state/<slug>.heal-replan .devloop/state/<slug>.plan-replan` — markers
    only, never artifacts (doctor's own fix idiom; SPEC.md and PLAN.md stay on disk for the revision
-   path). The two trailing `.devloop/` one-shots reset the heal-escalation and plan-only re-plan
+   path). The two trailing `.devloop/state/` one-shots reset the heal-escalation and plan-only re-plan
    budgets: a changed contract earns fresh budgets. `discuss.done`/`research.done` **stay**: the front
    door was evaluated, and the re-entry below re-evaluates it anyway.
-2. **Snapshot the ledger** for the progress check: `mkdir -p .devloop`, then copy
-   `specs/<slug>/INTENT.md` → `.devloop/<slug>.intent.snap` and `specs/<slug>/ASSUMPTIONS.md` →
-   `.devloop/<slug>.assumptions.snap` — each *if present*. Slug-scoped names, so two slugs re-gating
-   never collide and an interrupted run leaves no unowned `.devloop/` file.
+2. **Snapshot the ledger** for the progress check: `mkdir -p .devloop/state`, then copy
+   `specs/<slug>/INTENT.md` → `.devloop/state/<slug>.intent.snap` and `specs/<slug>/ASSUMPTIONS.md` →
+   `.devloop/state/<slug>.assumptions.snap` — each *if present*. Slug-scoped names, so two slugs re-gating
+   never collide and an interrupted run leaves no unowned `.devloop/state/` file.
 3. **Re-enter discuss** — invoke the `discuss` skill (Skill tool) with the feature name **and the
    REGATE line's discovery text** (discuss records it as triage evidence — its blocklist carve-out).
    Then re-run the **full step-0a gate** — the lint **and** the `## Assessment` bug-lane stop, since a
@@ -583,7 +593,7 @@ report (same prose rule as above):
    surface: the same discovery is cycling without the ledger moving. This bound is the deliberate
    sibling of replan-decision's strictly-shrinking rule and the heal loop's no-progress abort. The
    ≤10-Q budget bounds Q-growth, so no separate re-gate counter exists. Remove both snapshot copies
-   (`.devloop/<slug>.intent.snap`, `.devloop/<slug>.assumptions.snap`) either way.
+   (`.devloop/state/<slug>.intent.snap`, `.devloop/state/<slug>.assumptions.snap`) either way.
 5. **Continue forward from spec** — step 2 (the spec skill's revise-not-replace rules take over on
    the SPEC.md still on disk) → **step 2a** (the re-authored `## AC mapping` must re-pass the import
    gate — a re-spec can write a fresh `narrowed` row) → step 3 → the step-4 seam → step 5 →
@@ -594,16 +604,16 @@ report (same prose rule as above):
 7. **Commit the process artifacts** (before handing off to ship). spec/plan write inline and the
    implementer commits only code+tests, so `SPEC.md`/`PLAN.md`/`VERIFY.md` are still uncommitted —
    ship's PR body links to `specs/<slug>/SPEC.md`, which must be in git history to resolve. Commit
-   them onto the feature branch — **never `git add specs/<slug>` bare**, so the `*.done` resume
-   markers (machine-local skip-hints) are not swept into git history where a clone would see them and
-   skip stages it never ran. The add **scope is policy-conditional** on the project's process-docs
-   retention directive, checked with the pinned cross-builder grep (byte-identical to the line ship's
-   archive step quotes — POSIX classes, do not reformat or wrap):
-   `grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$' CONSTITUTION.md`
-   - **Grep matches** (CONSTITUTION.md carries the verbatim `Process docs: keep` principle) — today's
+   them onto the feature branch — **never `git add specs/<slug>` bare**, so the add stays the
+   explicit file list below rather than sweeping in whatever else a stage left in the directory
+   (that enumeration is what keeps archive mode SPEC-only). The add **scope is policy-conditional**
+   on the project's process-docs retention directive, checked with the pinned cross-builder grep
+   (byte-identical to the line ship's archive step quotes — POSIX classes, do not reformat or wrap):
+   `grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$' .devloop/CONSTITUTION.md`
+   - **Grep matches** (`.devloop/CONSTITUTION.md` carries the verbatim `Process docs: keep` principle) — today's
      behavior, unchanged: `git add specs/<slug>/*.md && git diff --cached --quiet || git commit -m
      "docs(<slug>): pipeline artifacts"`.
-   - **Otherwise** (default — CONSTITUTION.md absent, silent, or only a prose variant; prose variants
+   - **Otherwise** (default — `.devloop/CONSTITUTION.md` absent, silent, or only a prose variant; prose variants
      are **not** honored, this is a deterministic check, never a model judgment) — **archive mode,
      SPEC.md only**: `git add specs/<slug>/SPEC.md && git diff --cached --quiet || git commit -m
      "docs(<slug>): pipeline artifacts"`. ship's PR body links `specs/<slug>/SPEC.md`, so it must
@@ -615,8 +625,8 @@ report (same prose rule as above):
    idempotent (a resume that re-enters here with nothing new to commit is a no-op, not a `git commit`
    error), and the same **`docs(` type, never `feat(`** — the TDD hook only scrutinizes `feat(<scope>):`
    subjects. (This runs *after* verify so it never pollutes the verifier's git-log TDD-pair scan.)
-   *(init writes the `specs/**/*.done` + `.devloop/` gitignore entries at bootstrap; doctor flags
-   committed markers as a git-hygiene finding.)*
+   *(init writes the `.devloop/state/` + `.devloop/archive/` gitignore entries at bootstrap; doctor
+   flags tracked `.devloop/state/` files as a git-hygiene finding.)*
 
 8. **Stop at the ship boundary.** Do **not** invoke ship — it is `disable-model-invocation` by
    design (pushing the branch + opening the PR is the human checkpoint). Report that the feature is
@@ -628,9 +638,10 @@ halts, emit **one clearly-delimited final report**:
 - **What stopped** — the stage.
 - **Why** — the artifact / BLOCK / failing rows, or the `REGATE` line verbatim.
 - **The next command** — to resume or repair.
-- **The durable record** — the user can find later (the `specs/<slug>/*.done` markers already
-  on disk, `specs/<slug>/VERIFY.md`, and any `.devloop/` state such as `.devloop/<slug>.heal-replan`,
-  `.devloop/<slug>.plan-replan`, or `.devloop/<slug>.import-ack`).
+- **The durable record** — the user can find later (the `.devloop/state/<slug>/*.done` markers already
+  on disk, `specs/<slug>/VERIFY.md`, and any `.devloop/state/` state such as
+  `.devloop/state/<slug>.heal-replan`, `.devloop/state/<slug>.plan-replan`, or
+  `.devloop/state/<slug>.import-ack`).
 
 This report *is* drive's terminal response, so it is always surfaced — an unattended user learns the
 pipeline halted from it and can reconstruct it later from the durable record; no separate `STOPPED`
@@ -649,11 +660,11 @@ bounded with a no-progress abort:
   plan-only re-plan per contract version, then a notified stop.
 - **The REGATE re-entries** (the plan-only route and the global re-gate) — re-run stages on a
   recorded discovery; the global path is bounded by the ledger-`cmp` no-progress abort, and return
-  site 3's route into the plan-only path by the `.devloop/<slug>.plan-replan` one-shot.
+  site 3's route into the plan-only path by the `.devloop/state/<slug>.plan-replan` one-shot.
 
 Everything else fails closed rather than blind-retrying.
 <!-- Resume core + doctor built: `.done` markers (atomic write via scripts/atomic-write.mjs),
-     `.devloop/active` pointer, resume-entry, fail-closed on inconsistent state, and the pre-resume doctor
+     `.devloop/state/active` pointer, resume-entry, fail-closed on inconsistent state, and the pre-resume doctor
      (marker/artifact consistency + safe-fix, dirty-tree preserve + fail-closed-unattended, git hygiene).
      DEFERRED(Phase 5): PROGRESS.md (a derived per-task snapshot) + PreCompact checklist flush — polish
      over an already-working git-based resume; no consumer yet. -->

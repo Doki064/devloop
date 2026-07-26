@@ -26,7 +26,7 @@
   (directories, e.g. `src/ tests/`) — **prefixes, not globs**: the writer (learner) and consumer
   (`learn-stale.mjs`) must share one dialect, and glob matching is not stdlib (scripts stay
   zero-dependency). Scope names only **code/config** paths the doc describes — **never**
-  `docs/learn/` or `CONSTITUTION.md` (learn's own outputs; a loose `docs` prefix would self-stale
+  `docs/learn/` or `.devloop/CONSTITUTION.md` (learn's own outputs; a loose `docs` prefix would self-stale
   the doc via learn's own commit and churn a refresh every pre-plan entry).
 - A stamp that fails to parse (bad `sha`, empty `scope`) is stale by definition — conservative.
 
@@ -60,7 +60,7 @@ never `BLOCK`). drive (the refresh trigger).
 
 **Definition of Done:**
 - [ ] Stamp line parses: `sha` is 40-hex, `scope` is non-empty.
-- [ ] `scope` names only code/config path prefixes — never `docs/learn/` or `CONSTITUTION.md`.
+- [ ] `scope` names only code/config path prefixes — never `docs/learn/` or `.devloop/CONSTITUTION.md`.
 - [ ] Every claim in the body cites `file:line` evidence — no unsourced assertion.
 - [ ] Prune-test lean: no line that could be deleted without costing a consumer a fact.
 - [ ] The required header line states regenerability, consumers, and the uncommitted-edit disclosure.

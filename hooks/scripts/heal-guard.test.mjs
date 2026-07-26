@@ -34,7 +34,7 @@ function makeRepo({ withTest = true } = {}) {
   return { dir, top };
 }
 
-function marker(cwd) { mkdirSync(join(cwd, '.devloop'), { recursive: true }); writeFileSync(join(cwd, '.devloop', 'heal-active'), ''); }
+function marker(cwd) { mkdirSync(join(cwd, '.devloop', 'state'), { recursive: true }); writeFileSync(join(cwd, '.devloop', 'state', 'heal-active'), ''); }
 
 let fails = 0;
 // expect: 'deny' | 'allow'. tool_input is the raw object; rawInput overrides the stdin string (malformed test).
@@ -96,7 +96,7 @@ run('Bash: commit heal fix', 'allow', 'Bash', { command: 'git commit -m "feat(fo
 run('malformed stdin', 'allow', 'Bash', null, work, 'not json at all');
 // 10. STALE marker (mtime beyond ceiling) → Edit a test file → ALLOW (crash-residue disarm).
 const old = Date.now() / 1000 - 3 * 60 * 60; // 3h ago
-utimesSync(join(work, '.devloop', 'heal-active'), old, old);
+utimesSync(join(work, '.devloop', 'state', 'heal-active'), old, old);
 run('stale marker → Edit test', 'allow', 'Edit', edit(P('tests/test_foo.py')), work);
 
 // 7/8. git-empty for TESTS (no test() commit) — polarity split: test-derivation fails OPEN, SPEC stays DENY.

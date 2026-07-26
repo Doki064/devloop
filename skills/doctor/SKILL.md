@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: This skill should be used when the user wants to diagnose a devloop project's pipeline health — when they say "run doctor", "check pipeline health", "is the resume state consistent", "diagnose this feature", or invoke /devloop:doctor. Delegates to the doctor agent, which reasoning-blindly checks the resume-core machine state (.done markers, .devloop/active) against artifacts + git and applies only work-safe fixes with --fix. Also called by the driver pre-resume so an inconsistent state self-heals instead of dead-ending.
+description: This skill should be used when the user wants to diagnose a devloop project's pipeline health — when they say "run doctor", "check pipeline health", "is the resume state consistent", "diagnose this feature", or invoke /devloop:doctor. Delegates to the doctor agent, which reasoning-blindly checks the resume-core machine state (.done markers, .devloop/state/active) against artifacts + git and applies only work-safe fixes with --fix. Also called by the driver pre-resume so an inconsistent state self-heals instead of dead-ending.
 argument-hint: "[<feature-name>] [--fix]"
 allowed-tools:
   - Read
@@ -10,7 +10,7 @@ allowed-tools:
 # doctor — diagnose pipeline health (reasoning-blind)
 
 This is a **thin** stage: it delegates the real work to the `doctor` agent, which reads its own bounded
-set (the feature's `.done` markers, `SPEC.md`/`PLAN.md`, `.devloop/active`, and git) via a deterministic
+set (the feature's `.done` markers, `SPEC.md`/`PLAN.md`, `.devloop/state/active`, and git) via a deterministic
 scanner and reports a verdict. Keeping the diagnosis in the agent preserves context hygiene — the caller
 sees only the verdict + what was fixed, never the scan noise.
 
@@ -18,9 +18,10 @@ sees only the verdict + what was fixed, never the scan noise.
 
 1. **Resolve the slug.** The invocation arguments (`$ARGUMENTS` when slash-invoked) carry the optional
    feature name plus flags. If a feature name was given (or is inferable from the conversation when
-   model-invoked), slugify it (lowercase, hyphens) → `<slug>`. If
-   **none** was given, read `.devloop/active` (the in-flight pointer) and use its trimmed content as the
-   slug. If there is no argument **and** no `.devloop/active`, stop and report: *"no active feature —
+   model-invoked), slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active`
+   (reserved machine-state slugs); a collision suffixes `-feature`. If
+   **none** was given, read `.devloop/state/active` (the in-flight pointer) and use its trimmed content as the
+   slug. If there is no argument **and** no `.devloop/state/active`, stop and report: *"no active feature —
    pass a feature name (`/devloop:doctor <feature>`)."* Do not guess.
 
 2. **Parse the flags.** `--fix` → apply the safe fixes (default off: diagnose only). `--mode auto` → the
@@ -33,7 +34,7 @@ sees only the verdict + what was fixed, never the scan noise.
 4. **On return, surface the verdict.** Report the agent's summary: the verdict (`CLEAN`/`ISSUES`/`BLOCK`),
    anything it fixed, and — for a `BLOCK` — the blocking reason and its remedy:
    - a dirty tree is **preserved**, never discarded
-   - committed markers need gitignoring
+   - committed markers: `.devloop/state/` is already gitignored, so use `git rm --cached` on the tracked marker
    - an unresolved stale marker needs `--fix`
 
    Surface a `BLOCK` plainly — never paper over it.

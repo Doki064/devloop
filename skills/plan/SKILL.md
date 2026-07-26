@@ -16,7 +16,8 @@ context hygiene — the detailed reasoning stays out of this conversation; only 
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>`. Parse an optional
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
+   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
    **`replan`** token from the arguments. The driver's plan-review→re-plan loop passes it when
    REVIEW.md findings warrant a revised plan; a re-gate re-entry passes it with a discovery text.
    Absent by default → a normal first plan. Keep any **discovery text** stated alongside `replan` —

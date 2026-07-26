@@ -23,15 +23,16 @@ clear, the correct output is *nothing*: the skip is the no-op that lets the pipe
 ## Inputs
 
 The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when empty
-(model-invoked). Slugify it (lowercase, hyphens) → `<slug>`. Gather the bounded working set — read
-only what informs this feature, never the whole project:
+(model-invoked). Slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active`
+(reserved machine-state slugs); a collision suffixes `-feature`. Gather the bounded working set —
+read only what informs this feature, never the whole project:
 
 - `specs/<slug>/INTENT.md` if it already exists — re-invocation **enriches, never clobbers**:
   re-running triage appends only NEW questions (within the caps), continues Q-numbering at the next
   free `Q<N>`, and never renumbers or rewrites existing entries.
-- `ROADMAP.md` if present — this feature's row for its **Boundary** and **depends[]**; a pinned
+- `.devloop/ROADMAP.md` if present — this feature's row for its **Boundary** and **depends[]**; a pinned
   boundary is a given, not a question.
-- `CONSTITUTION.md` if present — conventions already decided there are never asked about.
+- `.devloop/CONSTITUTION.md` if present — conventions already decided there are never asked about.
 - **A mid-pipeline discovery stated in the invocation** (a re-gate re-entry: a `REGATE
   spec-invalidating` discovery a later stage surfaced and the user forwarded here) — treat it as
   **triage evidence** and walk the taxonomy against it like any other input. It is ledger material by
@@ -82,8 +83,8 @@ specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m 'chore(<slu
 snapshot'`.
 
 **Invalidate the stale consumers (re-import only).** After that commit, `rm -f
-specs/<slug>/research.done specs/<slug>/spec.done specs/<slug>/plan.done specs/<slug>/implement.done
-.devloop/<slug>.heal-replan .devloop/<slug>.plan-replan` — the downstream consumers of the evidence
+.devloop/state/<slug>/research.done .devloop/state/<slug>/spec.done .devloop/state/<slug>/plan.done .devloop/state/<slug>/implement.done
+.devloop/state/<slug>.heal-replan .devloop/state/<slug>.plan-replan` — the downstream consumers of the evidence
 just overwritten, so a later plain `/devloop:drive <slug>` re-enters at research/spec and re-authors
 against the revised source instead of resuming past it onto the stale mapping. **Not**
 `discuss.done`: this is the stage running, and presence-only semantics stay correct for that resume.

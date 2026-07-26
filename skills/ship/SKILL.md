@@ -20,7 +20,8 @@ acceptance criteria surface in the PR body for a human to resolve there.
 ## Inputs
 
 The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when empty.
-Slugify it (lowercase, hyphens) → `<slug>`. `<slug>` only locates the
+Slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active` (reserved machine-state
+slugs); a collision suffixes `-feature`. `<slug>` only locates the
 spec files; ship pushes the **current git branch**, which is not derived from the slug. Read only
 this feature's bounded set — never the whole project:
 
@@ -31,8 +32,8 @@ this feature's bounded set — never the whole project:
 - `specs/<slug>/ASSUMPTIONS.md` if present — defaults chosen without the user (autonomous degrade);
   every entry goes into the PR body for human confirmation, `[irreversible]` entries first. Absent
   file = no assumptions were taken.
-- `ROADMAP.md` if present — this feature's row, whose `status` step 5 flips to `shipped`.
-- `CONSTITUTION.md` if present — the process-docs retention directive (absent/silent = archive
+- `.devloop/ROADMAP.md` if present — this feature's row, whose `status` step 5 flips to `shipped`.
+- `.devloop/CONSTITUTION.md` if present — the process-docs retention directive (absent/silent = archive
   default; see step 9).
 
 The VERIFY.md format is defined in `${CLAUDE_PLUGIN_ROOT}/skills/verify/references/VERIFY.md`;
@@ -41,7 +42,7 @@ read the verdict and rows against that schema rather than guessing.
 ## Process
 
 1. **Preconditions — the already-shipped stop first.** Glob for `specs/<slug>/VERIFY.md`,
-   `specs/<slug>/ship.done`, and `specs/<slug>/implement.done` **before and independent of** the
+   `.devloop/state/<slug>/ship.done`, and `.devloop/state/<slug>/implement.done` **before and independent of** the
    tooling checks below. This feature was **already shipped** on **either** trigger:
    - `ship.done` present and **VERIFY.md absent** — the archive-mode shape: step 9 swept the
      ephemerals.
@@ -57,7 +58,7 @@ read the verdict and rows against that schema rather than guessing.
    alone, so a revision executed through *standalone* stages (a standalone `/devloop:verify` PASS, no
    drive) reaches ship with `ship.done` present and `implement.done` absent — and the second trigger
    stops a genuinely re-verified feature. Never silent: the stop report names the recovery — `rm
-   specs/<slug>/ship.done` asserts "this is a new cycle", then re-run `/devloop:ship <feature-name>`.
+   .devloop/state/<slug>/ship.done` asserts "this is a new cycle", then re-run `/devloop:ship <feature-name>`.
    Neither trigger firing with VERIFY.md absent is the original gap: stop and tell the user to run
    `/devloop:verify <feature-name>` first (ship needs a verdict to gate on). Once VERIFY.md is
    confirmed present, confirm the tooling is present with a clear message (not a raw error): `gh` is
@@ -87,12 +88,12 @@ read the verdict and rows against that schema rather than guessing.
    <!-- dirty-tree / uncommitted-work handling lives in doctor (pre-resume, preserves the tree) — ship
         pushes only commits, so it does not guard the working tree here. -->
 
-5. **Flip the ROADMAP row.** If `ROADMAP.md` has a row for `<slug>`, Edit that row's `status` cell to
+5. **Flip the ROADMAP row.** If `.devloop/ROADMAP.md` has a row for `<slug>`, Edit that row's `status` cell to
    `shipped` (Read the file, Edit only the cell — never regenerate the table), then run
-   `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs ROADMAP.md` — exit 0, or fix the printed
+   `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md` — exit 0, or fix the printed
    violation and re-run (a mangled cell must never reach the push) — and
-   commit, scoped: `git add ROADMAP.md && git diff --cached --quiet || git commit -m "chore(<slug>):
-   flip ROADMAP row to shipped"`. Idempotent — row already `shipped` → skip. No ROADMAP.md or no row
+   commit, scoped: `git add .devloop/ROADMAP.md && git diff --cached --quiet || git commit -m "chore(<slug>):
+   flip ROADMAP row to shipped"`. Idempotent — row already `shipped` → skip. No `.devloop/ROADMAP.md` or no row
    for this slug → skip, nothing to flip. This runs **before** the push (not step 8's post-push
    `ship.done`) so the flip commit reaches the PR: the push publishes it atomically with the branch, so
    a failed push leaves the flip local-only and the remote honest, while `ship.done` (step 8) stays the
@@ -124,7 +125,7 @@ read the verdict and rows against that schema rather than guessing.
    push must not look shipped). Drop the terminal marker and retire the in-flight pointer so a later
    doctor/resume sees this feature as done, not mid-flight:
    `date -u +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
-   specs/<slug>/ship.done --once` and `rm -f .devloop/active`. Both are best-effort — a nonzero exit is
+   .devloop/state/<slug>/ship.done --once` and `rm -f .devloop/state/active`. Both are best-effort — a nonzero exit is
    a **warning, not a failure** (the PR is already open; markers are only resume hints).
 
 9. **Archive the ephemerals** — only if **both** hold, else warn and end the step:
@@ -133,24 +134,25 @@ read the verdict and rows against that schema rather than guessing.
    push leaves `specs/<slug>/` fully intact and unswept; re-ship gates on the still-present
    VERIFY.md); and
 
-   (b) `specs/<slug>/ship.done` exists on disk — step 8's marker write is itself best-effort, so
+   (b) `.devloop/state/<slug>/ship.done` exists on disk — step 8's marker write is itself best-effort, so
    confirm it landed before sweeping. If `ship.done` is missing, warn "ship.done missing — archive
    skipped" and end the step here (never sweep VERIFY.md before its already-shipped replacement
    signal exists, or a re-ship would strand on the misleading "run verify first" gap).
 
-   When both hold, check the retention directive. If `CONSTITUTION.md` exists and this exact grep
+   When both hold, check the retention directive. If `.devloop/CONSTITUTION.md` exists and this exact grep
    matches (POSIX classes, case-insensitive, numbered-list-prefix tolerant, end-anchored — quoted
    byte-exactly, do not reformat):
 
    ```
-   grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$' CONSTITUTION.md
+   grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$' .devloop/CONSTITUTION.md
    ```
 
    then the project keeps process docs in branch history — but the **machine state still retires**:
-   run the sweep block below with the doc filenames dropped from the `for` list, so only the five
-   `*.done` markers and the three per-cycle `.devloop/<slug>.*` markers (`heal-replan`,
-   `plan-replan`, `import-ack`) move to `$dest` (same block, same
-   best-effort posture; the tracked-file guard is a no-op for these, they are gitignored). The
+   run the sweep block below **minus the docs loop** (keep its `ts=`/`dest=`/`mkdir -p` setup line
+   and the trailing `rmdir`), so only the five `*.done` markers and the three per-cycle
+   `.devloop/state/<slug>.*` markers (`heal-replan`, `plan-replan`, `import-ack`) move to `$dest`
+   (same loops, same best-effort posture; the tracked-file guard is a no-op for these, they are
+   gitignored). The
    directive governs the *committed docs*; the markers are untracked machine-local resume hints, and
    leaving them makes a later re-drive of this slug resume at "all five present → reconfirm verify"
    and silently drop the revision. Disclose one line ("Process docs: keep — docs stay committed;
@@ -158,34 +160,42 @@ read the verdict and rows against that schema rather than guessing.
    (bullets, bold, free text) are **not** honored — this is a deterministic, verbatim check with no
    model-judgment fallback, so a missed variant means archive proceeds.
 
-   Otherwise (absent or silent CONSTITUTION = archive default), sweep this feature's ephemeral
-   artifacts to a machine-local, timestamped archive directory. The sweep is **best-effort**: any
-   nonzero exit is a warning, never a failure (the PR is already open, same posture as step 8).
-   The hard invariant is that a **git-tracked file is never moved** — the `git ls-files
-   --error-unmatch` guard below leaves tracked files in place and their count goes in the ship
-   report (self-protects keep-mode drift and features whose docs were already hand-committed).
-   `SPEC.md` (the durable artifact), `IMPORT.md` (durable import provenance) and `ship.done` (the
-   local shipped hint just written by step 8) are deliberately **not** in the sweep list. The three
-   `.devloop/<slug>.*` markers **are**: they are per-cycle state, so the next revision cycle re-earns
-   both re-plan budgets and must re-acknowledge any import divergence at drive's step 2a.
+   Otherwise (absent or silent `.devloop/CONSTITUTION.md` = archive default), sweep this feature's
+   ephemeral artifacts — its `specs/<slug>/` docs and its `.devloop/state/` markers, by the exact
+   filenames enumerated below and nothing else — to a machine-local, timestamped archive directory.
+   The sweep is **best-effort**: any nonzero exit is a warning, never a failure (the PR is already
+   open, same posture as step 8). The hard invariant is that a **git-tracked file is never moved** —
+   the `git ls-files --error-unmatch` guard carried by **all three** loops below leaves tracked files
+   in place and their count goes in the ship report (self-protects keep-mode drift and features whose
+   docs were already hand-committed). `SPEC.md` (the durable artifact) and `IMPORT.md` (durable
+   import provenance) are deliberately **not** in the docs loop's list, and `ship.done` (the local
+   shipped hint just written by step 8) is deliberately **not** in the marker loop's. The three
+   `.devloop/state/<slug>.*` markers **are** swept: they are per-cycle state, so the next revision
+   cycle re-earns both re-plan budgets and must re-acknowledge any import divergence at drive's step 2a.
 
    ```
    ts=$(date -u +%Y%m%dT%H%M%SZ); dest=.devloop/archive/<slug>/$ts; mkdir -p "$dest"
-   for f in INTENT.md RESEARCH.md PLAN.md VERIFY.md REVIEW.md ASSUMPTIONS.md PROGRESS.md \
-            discuss.done research.done spec.done plan.done implement.done; do
+   for f in INTENT.md RESEARCH.md PLAN.md VERIFY.md REVIEW.md ASSUMPTIONS.md PROGRESS.md; do
      p="specs/<slug>/$f"; [ -e "$p" ] || continue
      git ls-files --error-unmatch "$p" >/dev/null 2>&1 && continue
      mv "$p" "$dest/"
    done
+   for f in discuss.done research.done spec.done plan.done implement.done; do
+     p=".devloop/state/<slug>/$f"; [ -e "$p" ] || continue
+     git ls-files --error-unmatch "$p" >/dev/null 2>&1 && continue
+     mv "$p" "$dest/"
+   done
    for m in heal-replan plan-replan import-ack; do
-     [ -e ".devloop/<slug>.$m" ] && mv ".devloop/<slug>.$m" "$dest/"
+     p=".devloop/state/<slug>.$m"; [ -e "$p" ] || continue
+     git ls-files --error-unmatch "$p" >/dev/null 2>&1 && continue
+     mv "$p" "$dest/"
    done
    rmdir "$dest" 2>/dev/null || true
    ```
 
    No new state file marks the sweep — the archive directory itself is the evidence (no
    `archive.done`). Derive the tracked-left count for the report from what remains under
-   `specs/<slug>/` besides `SPEC.md`, `IMPORT.md`, and `ship.done` (`ls specs/<slug>/`) — the sweep block itself
+   `specs/<slug>/` besides `SPEC.md` and `IMPORT.md` (`ls specs/<slug>/`) — the sweep block itself
    is silent about skips.
 
 ## Handoff

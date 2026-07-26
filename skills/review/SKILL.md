@@ -23,7 +23,8 @@ never present them as a blocker, never let them touch the verify verdict.
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>`. Parse an optional
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
+   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
    `target=plan|impl` token from the arguments; **default `impl`**. (`target` names the *artifact*
    under review — deliberately not verify's `stage`; both accept `plan|impl`.)
 

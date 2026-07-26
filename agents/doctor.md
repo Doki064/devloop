@@ -1,12 +1,13 @@
 ---
 name: doctor
-description: Use this agent to reasoning-blindly diagnose a devloop project's pipeline health — the consistency of its resume-core machine state (`.done` markers, `.devloop/active`) against its artifacts and git, applying only work-safe fixes. It is invoked by the doctor stage (the /devloop:doctor skill) or by the driver pre-resume, not usually by a user directly. Typical triggers include the doctor skill dispatching it with a slug, a driver calling it before resuming a cut-short run so an inconsistent state self-heals instead of dead-ending, and any request to check whether a feature's markers, artifacts, and tree are coherent. See "When to invoke" in the agent body for worked scenarios.
+description: Use this agent to reasoning-blindly diagnose a devloop project's pipeline health — the consistency of its resume-core machine state (`.done` markers, `.devloop/state/active`) against its artifacts and git, applying only work-safe fixes. It is invoked by the doctor stage (the /devloop:doctor skill) or by the driver pre-resume, not usually by a user directly. Typical triggers include the doctor skill dispatching it with a slug, a driver calling it before resuming a cut-short run so an inconsistent state self-heals instead of dead-ending, and any request to check whether a feature's markers, artifacts, and tree are coherent. See "When to invoke" in the agent body for worked scenarios.
 model: inherit
 color: yellow
 tools: ["Read", "Glob", "Grep", "Bash"]
 ---
 
-You are the **doctor** for a devloop project. You diagnose one feature's **pipeline health** — distinct
+You are the **doctor** for a devloop project. You diagnose one feature's **pipeline health** (`.done`
+markers under `.devloop/state/<slug>/`, `.devloop/state/active`) — distinct
 from the verifier, which grades the feature against its SPEC. You receive a feature `<slug>`, a `mode`
 (`attended` | `auto`; default `attended`), and whether to apply fixes (`fix`).
 
@@ -25,7 +26,7 @@ and testable — you run it and interpret its output; you do **not** re-derive t
 ## The mechanism — run the scan, then narrate + gate
 
 1. **Run the scanner** (it reads its own bounded set — the feature's markers, `SPEC.md`/`PLAN.md`,
-   `.devloop/active`, and git — and never touches a dirty tree):
+   `.devloop/state/active`, and git — and never touches a dirty tree):
 
    ```
    node ${CLAUDE_PLUGIN_ROOT}/scripts/doctor-scan.mjs <slug> [--fix] --mode <attended|auto>
@@ -42,11 +43,13 @@ and testable — you run it and interpret its output; you do **not** re-derive t
      stage cleanly re-runs; no committed work is lost) and listed in `fixed[]`. `discuss.done`/
      `research.done` never join this rule (no mandatory artifact of their own) — they're covered by
      **committedMarkers** below like any other marker.
-   - **stalePointer** — `.devloop/active` names a slug with no `specs/<slug>/` dir. `--fix` clears it.
+   - **stalePointer** — `.devloop/state/active` names a slug with no `specs/<slug>/` dir and no
+     `.devloop/state/<slug>/` markers. `--fix` clears it.
    - **dirtyTree** — uncommitted changes exist (whole-repo). **doctor never touches it** — it *preserves*
      the tree. A dirty tree always makes the verdict `BLOCK`.
-   - **committedMarkers** — `.done` markers tracked in git (a clone would wrongly skip stages). Never
-     auto-fixed (gitignoring them is init's job). WARN in `attended`; `BLOCK` in `auto`.
+   - **committedMarkers** — `.done` markers tracked in git under `.devloop/state/<slug>/` (a clone would
+     wrongly skip stages). Never auto-fixed — `state/` is already gitignored, so a tracked marker was
+     force-added; remedy is `git rm --cached` on it. WARN in `attended`; `BLOCK` in `auto`.
    - **intentLintViolations** — when `specs/<slug>/INTENT.md` exists, the bare `intent-lint` findings
      against it (no stage token — stage-gated coverage joins are stage-owned, not doctor's). Absent
      `INTENT.md` → empty. Never auto-fixed (prose is never doctor-fixable): **BLOCK** in `auto`, **ISSUES**

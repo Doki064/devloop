@@ -41,14 +41,14 @@ Each contract lives with its writer stage; consumers reference the specific file
 | RESEARCH.md | `skills/research/references/RESEARCH.md` | distilled findings answering the INTENT questions routed to research. |
 | ASSUMPTIONS.md | `skills/discuss/references/ASSUMPTIONS.md` | defaults chosen without the user — the autonomous-degrade audit trail. |
 | IMPORT.md | `skills/discuss/references/IMPORT.md` | import provenance — the source snapshot (from an import or a seed) plus the AC-coverage mapping spec re-authors from it. |
-| ROADMAP.md | `skills/init/references/ROADMAP.md` | lean cross-feature ordering + dependency index. |
-| CONSTITUTION.md | `skills/init/references/CONSTITUTION.md` | the project's thin, non-negotiable principles. |
+| .devloop/ROADMAP.md | `skills/init/references/ROADMAP.md` | lean cross-feature ordering + dependency index. |
+| .devloop/CONSTITUTION.md | `skills/init/references/CONSTITUTION.md` | the project's thin, non-negotiable principles. |
 | docs/learn/*.md | `skills/learn/references/LEARN.md` | stamped, regenerable reference docs (module map, conventions, test shape) for read-on-demand comprehension. |
 
 ---
 
 ## Stubbed artifacts (schemas specified in their build phase)
-<!-- Resume core (drive `.done` markers + `.devloop/active` + resume-entry) + doctor derive per-stage
+<!-- Resume core (drive `.done` markers + `.devloop/state/active` + resume-entry) + doctor derive per-stage
      state from markers + git directly — no authored PROGRESS.md needed for resume or diagnosis.
      DEFERRED(Phase 5): PROGRESS.md schema — a *derived* human-readable per-task snapshot; fill when a consumer needs it (no consumer today). -->
 - **PROGRESS.md** (derived, `specs/<slug>/`) — `DEFERRED(Phase 5)`.

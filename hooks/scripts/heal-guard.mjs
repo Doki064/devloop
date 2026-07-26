@@ -2,7 +2,7 @@
 // devloop heal-guard — heal-scoped readonly path guard. During an active self-heal attempt the driver
 // re-runs the implementer autonomously; this PreToolUse hook freezes the SPEC + the feature's tests so the
 // implementer can only change CODE to satisfy the reasoning-blind verifier — it cannot reward-hack by
-// weakening a test or editing the contract. Active ONLY while `.devloop/heal-active` is a LIVE marker.
+// weakening a test or editing the contract. Active ONLY while `.devloop/state/heal-active` is a LIVE marker.
 //
 // Fail polarity is DELIBERATELY split (do NOT copy tdd-gate wholesale):
 //  - SPEC freeze is git-independent → stays DENY even when git can't be read. Checked FIRST.
@@ -24,7 +24,7 @@ import { relative } from 'node:path';
 // Marker is resolved cwd-relative — deliberately: it keeps the fast path a single cheap statSync (no git
 // call on the overwhelmingly common non-heal tool call), and drive arms/clears it at the same cwd the hook
 // runs in (project root). Do NOT "unify" this with frozenTests()' git-toplevel base — different purpose.
-const MARKER = '.devloop/heal-active';
+const MARKER = '.devloop/state/heal-active';
 const STALE_MS = 60 * 60 * 1000; // ponytail: 1h ceiling — one heal attempt (fix + a verify suite run) is
 // minutes; an hour-old marker is crash residue → disarm. Upgrade: a drive-run PID/token if it ever misfires.
 

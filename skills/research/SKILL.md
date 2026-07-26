@@ -27,7 +27,8 @@ finding no question asked for is a defect, not a bonus.
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>`.
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
+   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`.
 
 2. **Check the precondition.** Confirm `specs/<slug>/INTENT.md` exists. If it does not, stop:
    with no question ledger there is nothing bounded to research — tell the user to run

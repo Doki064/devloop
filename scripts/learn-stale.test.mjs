@@ -2,7 +2,7 @@
 // Dogfood for learn-stale.mjs — assert-based, no framework. Every case isolated in its own
 // os.tmpdir() scratch git repo so it NEVER touches the real repo. One FAIL fixture per D rule
 // 1-3/5 (phase4-learn-pass.local.md § D), the rule-4/6 PASS states, the rule-7 foreign-exemption
-// PASS, the self-scope PASS (proves the docs/learn+CONSTITUTION.md exclusion), and an all-fresh
+// PASS, the self-scope PASS (proves the docs/learn+.devloop/CONSTITUTION.md exclusion), and an all-fresh
 // PASS. commit.gpgsign is disabled per scratch repo — the ambient global gpg config in this dev
 // environment otherwise hangs/fails every commit.
 import assert from 'node:assert';
@@ -348,23 +348,25 @@ check('rule 7: foreign file + drift everywhere -> still no staleness, foreign li
   }
 });
 
-// ---- Self-scope PASS: proves the docs/learn + CONSTITUTION.md exclusion ----
+// ---- Self-scope PASS: proves the docs/learn + .devloop/CONSTITUTION.md exclusion ----
 
-check('self-scope: scope=docs/ with only docs/learn+CONSTITUTION.md commits since sha -> fresh', () => {
+check('self-scope: scope=docs/ .devloop/ with only docs/learn+.devloop/CONSTITUTION.md commits since sha -> fresh', () => {
   const work = mkwork();
   try {
     initGit(work);
     writeFile(work, 'src/existing.js', '1\n');
     commitAll(work, 'init');
     const sha0 = headSha(work);
-    // scope 'docs/' startsWith-matches docs/learn/... — without the exclusion this would self-stale.
-    writeFile(work, 'docs/learn/OVERVIEW.md', stamp(sha0, 'docs/'));
-    writeFile(work, 'docs/learn/OTHER.md', stamp(sha0, 'docs/'));
-    writeFile(work, 'CONSTITUTION.md', '# principles\n');
+    // scope 'docs/' startsWith-matches docs/learn/... and '.devloop/' matches the CONSTITUTION —
+    // without BOTH exclusions this would self-stale (the .devloop/ prefix makes the second one
+    // load-bearing: a wrong exact-equality string reads the constitution write as in-scope drift).
+    writeFile(work, 'docs/learn/OVERVIEW.md', stamp(sha0, 'docs/ .devloop/'));
+    writeFile(work, 'docs/learn/OTHER.md', stamp(sha0, 'docs/ .devloop/'));
+    writeFile(work, '.devloop/CONSTITUTION.md', '# principles\n');
     commitAll(work, 'chore(learn): first pass');
     const r = learnStale(work);
     const d = findDoc(r, 'docs/learn/OVERVIEW.md');
-    assert.strictEqual(d.status, 'fresh', 'the exclusion must keep this fresh despite scope=docs/');
+    assert.strictEqual(d.status, 'fresh', 'the exclusions must keep this fresh despite scope=docs/ .devloop/');
     assert.strictEqual(d.reason, null);
   } finally {
     cleanup(work);

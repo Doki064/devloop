@@ -63,7 +63,7 @@ Auto-detect is **greenfield-vs-brownfield only**. Stack/config/test-command dete
   - Respect/augment existing CLAUDE.md: never clobber; enforce guideline as discipline, never append as text; doctor flags+offers refactor with confirmation.
 
 ## Disk layout
-UPPERCASE artifact names (ROADMAP/CONSTITUTION/SPEC/PLAN/INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS.md); CLAUDE.md/README.md fixed; hidden markers lowercase. HYBRID metadata (human docs under `specs/<slug>/`; machine state under `.devloop/`). SEPARATE `CONSTITUTION.md`, CLAUDE.md points to it.
+UPPERCASE artifact names (ROADMAP/CONSTITUTION/SPEC/PLAN/INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS.md); CLAUDE.md/README.md fixed; hidden markers lowercase. HYBRID metadata (human docs under `specs/<slug>/`, at the repo root; machine state under gitignored `.devloop/state/`). SEPARATE `CONSTITUTION.md`, CLAUDE.md points to it. `.devloop/` is devloop's committed namespace (the Spec Kit `.specify/` analogue): `.devloop/ROADMAP.md` and `.devloop/CONSTITUTION.md` are committed durables; everything else under `.devloop/` — `state/` (flat one-shots + per-slug `<slug>/<stage>.done` marker dirs) and `archive/` — is gitignored machine state.
 
 **Plugin repo** (will also carry per-project artifacts — dogfooding):
 ```
@@ -74,7 +74,7 @@ agents/ planner|implementer|verifier|doctor|reviewer.md + researcher.md (Phase 3
 hooks/ hooks.json + scripts/ (tdd-gate, heal-guard; Phase 5 adds readonly-paths + invariant hooks)
 scripts/ deterministic gate checks + tests (atomic-write, doctor-scan, replan-decision, intent-lint)
 ```
-**Per-target-project:** `CLAUDE.md · CONSTITUTION.md · ROADMAP.md (lean index: slug·status·goal·risk·depends[]·Boundary) · src/+tests/ · docs/ · .devloop/ (active, archive/) · specs/<slug>/ (SPEC/IMPORT durable · PLAN · INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS ephemeral · <stage>.done)`
+**Per-target-project:** `CLAUDE.md · src/+tests/ · docs/ · .devloop/ROADMAP.md (lean index: slug·status·goal·risk·depends[]·Boundary) · .devloop/CONSTITUTION.md · .devloop/state/ (active, heal-active, one-shots, <slug>/<stage>.done — gitignored) · .devloop/archive/ (gitignored) · specs/<slug>/ (SPEC/IMPORT durable · PLAN · INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS ephemeral, no <stage>.done)`
 
 Durability: DURABLE (accumulates) = SPEC + IMPORT + ROADMAP + CONSTITUTION. EPHEMERAL (archive on ship) = INTENT/RESEARCH/PLAN/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS. DERIVED (regen) = PROGRESS, trace matrix. Every project (devloop included) has CLAUDE.md → docs/ created on-demand per prune test.
 
@@ -93,7 +93,7 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   **Built:**
   - The `drive` skill (`/devloop:drive <feature>`) sequences spec→plan→(plan-verify+plan-review)→implement→verify and stops at the ship boundary (ship stays human-invoked).
   - The **self-heal loop** (heal-scoped readonly guard).
-  - The **resume core** — atomic-write helper (`scripts/atomic-write.mjs`), per-stage `.done` markers, `.devloop/active` pointer, drive resume-entry (skip completed stages), fail-closed on inconsistent state.
+  - The **resume core** — atomic-write helper (`scripts/atomic-write.mjs`), per-stage `.devloop/state/<slug>/<stage>.done` markers, `.devloop/state/active` pointer, drive resume-entry (skip completed stages), fail-closed on inconsistent state.
   - **doctor** — the pipeline-health diagnostic (`scripts/doctor-scan.mjs` + `agents/doctor.md`): marker/artifact consistency + work-safe fix, dirty-tree preserve + fail-closed-unattended, git hygiene, wired into drive pre-resume so an inconsistent state self-heals instead of dead-ending.
   - The **plan-review→re-plan loop + durable REVIEW.md** — advisory and *convergence-terminated* (`scripts/replan-decision.mjs` re-plans while findings strictly shrink, then continues to implement — the deliberate inverse of self-heal's fail-closed exhaustion, keeping review "findings only, never gates").
 - **Phase 3 — Front-end + gating.** **Complete** (merged to main).
@@ -160,7 +160,7 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   - Spec reads that evidence, re-authors each source AC into a falsifiable EARS + check-tag criterion (never copied verbatim into SPEC), and writes the normative `## AC mapping` coverage table (`covered|narrowed|out-of-repo`, one row per source AC, none silently dropped).
   - A **drive step-2a safety gate** mirrors the bug-lane `## Assessment` anchored `grep -Eq` on that mapping and stops-and-surfaces before plan when any AC is `narrowed`/`out-of-repo` (spec does not prompt — the gate is the single surfacing point, so autonomous drive never silently assumes a dropped source AC), also stopping on a missing `## AC mapping` (false-STOP over silent-proceed).
   - New `IMPORT.md` artifact contract (`skills/discuss/references/`, two single-writer sections).
-  - **2a acknowledgment**: a stop's divergence is accepted via a whole-file-hash ack marker (`.devloop/<slug>.import-ack` = `git hash-object specs/<slug>/IMPORT.md`) — self-invalidating on any IMPORT.md change, swept on ship; and 2a fires on any run whose resume entry is plan or later (closing the positional-gate resume seam).
+  - **2a acknowledgment**: a stop's divergence is accepted via a whole-file-hash ack marker (`.devloop/state/<slug>.import-ack` = `git hash-object specs/<slug>/IMPORT.md`) — self-invalidating on any IMPORT.md change, swept on ship; and 2a fires on any run whose resume entry is plan or later (closing the positional-gate resume seam).
 
   **Built (slice 5a.2 — `planned` ROADMAP status):**
   - The roadmap-lint status enum gains `planned` (a slice carved out but not yet built) across `scripts/roadmap-lint.mjs` + its test + `skills/init/references/ROADMAP.md` (producer-agnostic contract, until 5a.3 names the minter) + this doc.
@@ -175,7 +175,7 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   - GI-7 (multi-slice → `planned` rows + mechanical subset floor + inter-sibling-depends batch-ordering), GI-9 (stops at scaffold), GI-10 (no org names), GI-14 (a plainly-driven seeded sibling flips `planned→active`, re-authors from the seed, the step-2a gate evaluates) all pass live headless.
 
   **Built (slice 5a.4 — REGATE re-import of a revised source):**
-  - `/devloop:drive <feature> --from <path>` on an already-imported slug (`IMPORT.md` present) re-imports a *revised* source, made **symmetric to the 5a.1 import flow** — a new drive **re-import re-entry** branch detects `--from` + existing IMPORT.md and invalidates the front-door + downstream markers (`rm -f discuss.done research.done spec.done plan.done implement.done .devloop/<slug>.heal-replan` — the two front-door markers **prepended** to the four the global re-gate clears, because the source itself changed; it forces discuss to re-run even from a mid-flight resume state, so a plain resume must omit `--from`).
+  - `/devloop:drive <feature> --from <path>` on an already-imported slug (`IMPORT.md` present) re-imports a *revised* source, made **symmetric to the 5a.1 import flow** — a new drive **re-import re-entry** branch detects `--from` + existing IMPORT.md and invalidates the front-door + downstream markers (`rm -f discuss.done research.done spec.done plan.done implement.done .devloop/state/<slug>.heal-replan .devloop/state/<slug>.plan-replan` — the two front-door markers **prepended** to the four the global re-gate clears, because the source itself changed; it forces discuss to re-run even from a mid-flight resume state, so a plain resume must omit `--from`).
   - Discuss **replaces `## Source` in place** under the `git diff --cached --quiet ||` empty-commit guard (an unchanged re-import no-ops).
   - Spec **replaces `## AC mapping` in place** — the first re-spec over an existing mapping, and an appended duplicate would let drive's 2a `sed -n '/^## AC mapping/,/^## /p'` grep the stale prior section and silent-pass, so a new exactly-one-`## Source`-and-one-`## AC mapping` invariant is pinned in the contract + both writers, which replace their section in place — discipline **plus** drive 2a's exactly-one section-count backstop (reversed by user decision 2026-07-26, after an empirical probe proved the appended-duplicate silent-pass live).
 
@@ -190,6 +190,12 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   - init gains a generic brownfield `adopt` hint, and a producer-agnostic umbrella sweep genericizes the `## Source`-producer / `planned`-minter mentions across the IMPORT.md/ROADMAP contracts + readers (no closed roster anywhere).
   - Constitution principle-seeding, BMAD/GSD markers, and `--timestamp`-mode dirs are deferred Phase-4 import follow-ons.
   - GI-15 proven live headless; 4 dogfood rounds (a recurring enumeration class dissolved by restructuring the sweep, not patching it).
+
+  **Built (namespace slice — `.devloop/` as the committed home):** `ROADMAP.md` + `CONSTITUTION.md` relocate from the target repo's root into committed `.devloop/` (the `.specify/` analogue — dissolves the foreign-root-ROADMAP collision class), and ALL machine state is fenced under gitignored `.devloop/state/` — the flat `active`/`heal-active`/`<slug>.*` one-shots + snaps, and per-slug marker dirs `.devloop/state/<slug>/<stage>.done` — so `specs/<slug>/` is purely committed content and the committed-marker hazard class dissolves structurally (doctor's BLOCK stays as re-keyed backstop). `specs/` and `.devloop/archive/` stay put.
+  - Prefix-swap cutover across ~25 prose/script surfaces with exactly three authorized logic edits: doctor's dirty-tree noise re-key + `--untracked-files=all` (plain porcelain collapses a fully-untracked dir to one unclassifiable line), doctor's pathspec-only committed-state re-key (`git ls-files -- '.devloop/state'` — verdict logic untouched), and ship's archive-sweep split (docs loop on `specs/<slug>/`, marker + one-shot loops on `state/`, the ls-files tracked-file guard kept on both file loops).
+  - Reserved-slug rule: `active`/`heal-active` are banned slugs (a collision suffixes `-feature`) at ALL 10 slugify sites — drive's "each stage slugifies identically" invariant forces the clause everywhere, not just the minting front door (a `heal-active` marker dir would silently arm the readonly heal guard via `statSync`).
+  - init scaffolds the two-line fence (`.devloop/state/` + `.devloop/archive/`); headless scratch fixtures now seed the committed durables AND the fence lines.
+  - GI-21 (scaffold + byte-identical never-clobber re-run) and GI-22 (three legs: markers land in `state/` with doctor CLEAN + `chore(<slug>)`-scoped ROADMAP mint; marker-resume skips completed stages while a pre-seeded one-shot survives; fresh-run reset clears stale one-shots) proven live headless.
 - **Phase 5 — Hardening.**
   - Readonly-paths + invariant hooks.
   - Ship idempotency.

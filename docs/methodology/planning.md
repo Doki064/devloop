@@ -8,7 +8,7 @@ it until review-ready. Load this with `/plan-methodology <slice>`.
 ## The loop (run in order; iterate back to earlier steps as findings land)
 
 ### 1. Pick the next thing from the repo's own signals — not from memory
-Read the Build status section (CLAUDE.md), the roadmap (ARCHITECTURE), and `grep -rn "DEFERRED(Phase <N>)"`.
+Read the phased build roadmap (docs/ARCHITECTURE.md) and `grep -rn "DEFERRED(Phase <N>)"`.
 The next component is whatever those name as pending. **Do not trust the session-start git snapshot or
 memory** — both can be stale or contradictory. Confirm state with a live `git log --oneline` / `git status`
 before believing any "X is done / pending" claim.
@@ -74,17 +74,20 @@ against): re-read it adversarially one more time against (a) the design principl
 exact reference it ports. The highest-value catches live here (e.g. a blanket `try/catch → exit 0`
 fail-open that silently contradicts the reference's *fall-through-to-deny*, and would break the core
 behavior while passing the existing test suite).
+
 **The best validation output is a guard test:** the ONE fixture a faithful-looking-but-wrong build
 would fail (e.g. "`feat(foo)` as the first-ever commit, empty `git log` → DENY" when none of the
 existing fixtures exercise an empty log) — and when the build *is* a validator/lint, one FAIL
 fixture **per enforced rule**, not one representative: a build that silently drops a single check
 must fail a test. Name the pitfalls a new runtime reintroduces (sync stdin,
 flush-before-exit, path separators, spawn-failure degradation) so the reviewer has a checklist.
+
 **When the plan's logic branches on environmental state** (git remote present/absent, unborn HEAD,
 dirty tree, path separators), *run that branch logic in isolation against each case before
 review-ready* — do not settle for another read. A reading review ratifies a plausible-but-wrong
 classification (a plan lumping "no remote" with "no base branch" survived four reading reviews and
 broke only on execution).
+
 **But isolation alone is a trap when the feature's own outputs feed the signal:** also run the case
 where the feature's *own* artifacts generate the environmental state — a dirty-tree check tripped by
 the very untracked markers the pipeline drops — which a synthetic isolated fixture (a lone `dirty.txt`)

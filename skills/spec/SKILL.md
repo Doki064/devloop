@@ -39,7 +39,8 @@ only what informs this feature, never the whole project:
 - `specs/<slug>/ASSUMPTIONS.md` if present — defaults already chosen (autonomous discuss, or the
   triage record-as-assumption filter). **Treat each entry as given**: formalize it into the SPEC;
   never re-ask the user what an `A<N>` already decided (re-asking defeats autonomous mode — ship
-  surfaces the whole file for human confirmation later).
+  surfaces the whole file for human confirmation later). A not-required / out-of-scope assumption
+  formalizes as a `## Out of scope` line, never an `AC-N`.
 - `.devloop/CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
 - `.devloop/ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
   **depends[]** (upstream features whose SPECs constrain this one). Row exists → treat these as
@@ -168,6 +169,10 @@ only what informs this feature, never the whole project:
 
    That SPEC contract is the source of truth — on any divergence it wins.
 
+   **Dispatched with adopted completeness findings** (drive's `target=spec` adoption sub-flow, step 2b):
+   each finding is an **add** at the next free `AC-N` — never Replace — skipping the
+   revise-vs-replace prompt for this dispatch.
+
 4. **Completeness sweep — hunt what the feature implies but the criteria don't state.** The step-5
    self-check form-checks each criterion but cannot catch a *missing* one, so before it, ask
    adversarially: *"what does this feature imply that isn't written yet?"* Walk a small, **relevance-gated** taxonomy so
@@ -180,7 +185,9 @@ only what informs this feature, never the whole project:
 
    Each surfaced item becomes **either** a new tagged EARS `AC-N` **or** an explicit *out-of-scope* /
    `manual` note with a reason — **named, never silently dropped** (the completeness counterpart to the
-   vague-criteria rejection above, which polices only form).
+   vague-criteria rejection above, which polices only form). An item already recorded as a
+   not-required ASSUMPTIONS entry is already-named — record it under `## Out of scope`, never mint
+   an `AC-N` for it in this pass.
    <!-- Reconciled with the triage coverage taxonomy (Phase 3): these four axes are the finer-grained *completeness* hunt inside what triage covers coarsely as edge/failure + constraints *uncertainty*. Spec keeps this sweep as the convergent last-check — triage asks "is this area unclear?", spec asks "is every implied criterion written?" — different questions, deliberately both kept. -->
 
 5. **Self-check before writing.** Confirm every criterion has an EARS form, a check-method tag, and an

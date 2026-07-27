@@ -214,7 +214,8 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     `--from` file that does not parse as a recognized feature-spec is still imported, but as plain
     prose input to discuss, stated as such — no structured `IMPORT.md` mapping. discuss is
     interactive; its questions surface normally here (the same posture as spec below), and its own
-    autonomous degrade covers headless runs — drive passes no `auto` token itself.
+    autonomous degrade covers headless runs — drive passes no `auto` token to this dispatch (2b's
+    spec-completeness dispatch below does).
     Uncertainty-gating stays **inside** discuss (triage decides; all-Clear writes nothing): drive
     adds no second gate on the way in, only the artifact gate on the way out. **Gate:** if
     `specs/<slug>/INTENT.md` exists, `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs
@@ -360,6 +361,42 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
     IMPORT.md absent (no imported/seeded IMPORT.md for this slug) — or present with a `## AC mapping` that
     is entirely `covered` — is a no-op: fall through to plan, unchanged.
 
+2b. **Spec-completeness review** (advisory, `target=spec` — the reviewer's fresh-context hunt for
+    the AC a SPEC should have but doesn't, pre-plan; never gates, `agents/reviewer.md`'s spec arm).
+    2b carries **no `.done` marker and no resume entry**: it plays no part in the entry computation
+    above (`entry = the first of [discuss, research, spec, plan, implement] whose marker is
+    absent`) — a run whose resume entry computes to `plan` or later skips 2b outright, unlike step
+    2a's property-not-a-position gate, which re-fires on every such resume.
+
+    **Bug-lane skip, checked first:** `grep -q '^## Assessment' specs/<slug>/INTENT.md 2>/dev/null`
+    — a hit means this is a bug report (absent INTENT is the legitimate all-Clear and must not error
+    the grep) → skip 2b entirely, fall through to step 3. A bug SPEC is a deliberate single `AC-1`;
+    completeness noise here would fight the bug lane's own Replace semantics. The check lives here,
+    not in the review skill (no Bash in its allowed-tools to run it) — a standalone `review
+    <bug-slug> target=spec auto` bypassing it is harmless, since the bug lane already routes sweep
+    output to `## Out of scope`.
+
+    **Otherwise:** classify the arm the same way as 2a's ack path and discuss's degrade —
+    AskUserQuestion available → attended; unavailable → autonomous.
+    - **Attended:** invoke the `review` skill (Skill tool) with the feature name and
+      `target=spec`. Surface the findings via **AskUserQuestion** — adopt-all / pick / none,
+      recommendation-first. **Any adoption** (adopt-all or a pick): `rm -f
+      .devloop/state/<slug>/spec.done` → re-invoke the `spec` skill (Skill tool) with the feature
+      name and the adopted findings (spec's add-only rule takes over — each lands as a new `AC-N`,
+      never a Replace) → re-run the step-2 gate's lint, `node
+      ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md stage=spec` (when
+      INTENT.md exists) → re-evaluate step 2a in full (a pure add leaves `## AC mapping`
+      byte-identical and any ack stands; an amend correctly re-stops 2a) → do **not** re-run 2b this
+      pass (one adopt-and-revise round per drive of this feature) → re-drop the marker (`date -u
+      +%Y-%m-%dT%H:%M:%SZ | node ${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs
+      .devloop/state/<slug>/spec.done --once`) → proceed to step 3. **None adopted** → proceed to
+      step 3 unchanged. A crash mid-round resumes at spec (its marker was just removed) and
+      re-surfaces 2b on the next drive — fine: an adopted-as-AC finding is suppressed by the
+      reviewer's own AC-first noise rule, so nothing doubles up.
+    - **Autonomous:** invoke the `review` skill (Skill tool) with the feature name and
+      `target=spec auto` — never stop; the reviewer's own autonomous arm writes findings as
+      negative ASSUMPTIONS entries (`agents/reviewer.md`), not drive. Proceed to plan.
+
 3. **plan** — invoke the `plan` skill (Skill tool) with the feature name. **REGATE first (return
    site 1 of 5):** if the invocation surfaces a `REGATE spec-invalidating: …` line instead of a plan
    (a first planner run can find the SPEC wrong before writing anything), route to the **global
@@ -387,8 +424,9 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
         plan-verify, which would re-verify the unchanged stale PLAN, PASS, and silently drop the
         discovery. Otherwise **loop back to sub-step 1** — the new plan is re-verified, so a
         re-plan-introduced BLOCK is caught next iteration.
-      - `continue 0 no-review` → REVIEW.md is **absent** (the reviewer failed to write it; count is
-        always 0 here). Warn `review produced no REVIEW.md; continuing` and fall through to the terminal —
+      - `continue 0 no-review` → REVIEW.md is **absent, or present but not `target=plan`** (an
+        explicit non-plan header reads identically to absence — count is always 0 for both). Warn
+        `review produced no usable REVIEW.md; continuing` and fall through to the terminal —
         advisory, never blocks.
       - `continue <count> clean|no-progress` → fall through to the terminal (findings converged, or the
         set stopped shrinking; either way review is advisory, so **continue to implement**, never stop —
@@ -596,8 +634,10 @@ report (same prose rule as above):
    (`.devloop/state/<slug>.intent.snap`, `.devloop/state/<slug>.assumptions.snap`) either way.
 5. **Continue forward from spec** — step 2 (the spec skill's revise-not-replace rules take over on
    the SPEC.md still on disk) → **step 2a** (the re-authored `## AC mapping` must re-pass the import
-   gate — a re-spec can write a fresh `narrowed` row) → step 3 → the step-4 seam → step 5 →
-   step 6. Step 1 (the feature
+   gate — a re-spec can write a fresh `narrowed` row) → **step 2b** (the spec-completeness pass
+   re-runs against the revised SPEC — this is a live pass through the seam, not a marker-driven
+   resume, so 2b's resume-skip never applies here) → step 3 → the step-4 seam → step 5 → step 6.
+   Step 1 (the feature
    branch) is already established — its always-run checkout is an idempotent no-op mid-re-gate. Each
    marker re-drops only at its stage's normal gate — no special-case drops here.
 

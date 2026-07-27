@@ -29,9 +29,10 @@ Read only what informs this feature — never the whole project:
 - `.devloop/CONSTITUTION.md` (if present) — the project's non-negotiable principles.
 - `.devloop/ROADMAP.md` (if present) — this feature's `Boundary` (scope edge) and `depends[]`.
 - The `SPEC.md` of each feature named in `depends[]` — upstream contracts that constrain this plan.
-- `specs/<slug>/REVIEW.md` — **re-plan mode** (the `replan` token), **when present**. The plan-review
-  findings you must address; a re-gate re-plan may instead carry a discovery in the invocation with no
-  REVIEW.md — see "Re-plan mode" below.
+- `specs/<slug>/REVIEW.md` — **re-plan mode** (the `replan` token), **when present and its header
+  names `target=plan`** (a `target=impl` or `target=spec` REVIEW.md is a different artifact's pass —
+  ignore it here). The plan-review findings you must address; a re-gate re-plan may instead carry a
+  discovery in the invocation with no REVIEW.md — see "Re-plan mode" below.
 - `docs/learn/*.md` (if present) — the LEARN reference docs (repo map, conventions, test shape), read
   BEFORE exploring raw source; they are stamped hints, not contract — verify any load-bearing claim
   against the code it cites before building on it.

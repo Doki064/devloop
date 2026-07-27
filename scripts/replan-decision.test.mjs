@@ -169,6 +169,80 @@ check('9. bulleted sentinel -> continue 0 clean', () => {
   }
 });
 
+// 10. `(target=spec)` header + findings -> continue 0 no-review (explicit non-plan target reads as
+//     "no plan review happened", same as absence — never falls through to the finding count).
+check('10. target=spec header + findings -> continue 0 no-review', () => {
+  const work = mkwork();
+  try {
+    const p = join(work, 'REVIEW.md');
+    fs.writeFileSync(p, ['# Review: thing (target=spec)', '', '## Findings', '', 'Finding 1 — x.', ''].join('\n'));
+    assert.strictEqual(formatDecision(decide(p, -1)), 'continue 0 no-review');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 11. `(target=impl)` header + findings -> same as above (any explicit non-plan target, not just spec).
+check('11. target=impl header + findings -> continue 0 no-review', () => {
+  const work = mkwork();
+  try {
+    const p = join(work, 'REVIEW.md');
+    fs.writeFileSync(p, ['# Review: thing (target=impl)', '', '## Findings', '', 'Finding 1 — x.', ''].join('\n'));
+    assert.strictEqual(formatDecision(decide(p, -1)), 'continue 0 no-review');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 12. Header-less body with findings still counts (fail-toward-plan) — the existing fixtures above
+//     (writeReview never writes a header line) already cover this; re-assert explicitly so the
+//     fail-toward-plan behavior has its own named row, not just an incidental side effect of check 2.
+check('12. header-less body with findings -> still counts as plan (replan)', () => {
+  const work = mkwork();
+  try {
+    const p = writeReview(work, 3);
+    assert.strictEqual(formatDecision(decide(p, -1)), 'replan 3');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 13. Absent file -> unchanged continue 0 no-review (re-asserted alongside the new target-parsing rows
+//     so the "identical to absence" claim has a paired test, not just check 6 in isolation).
+check('13. absent file -> continue 0 no-review (unchanged)', () => {
+  const work = mkwork();
+  try {
+    const p = join(work, 'REVIEW.md'); // never written
+    assert.strictEqual(formatDecision(decide(p, -1)), 'continue 0 no-review');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 14. Whitespace-tolerant header parse: extra spaces around `target=plan` still counts as plan, not
+//     no-review — `(target= plan )` and leading double-space before the paren both parse to 'plan'.
+check('14a. "(target= plan )" with extra spaces -> counts as plan (replan)', () => {
+  const work = mkwork();
+  try {
+    const p = join(work, 'REVIEW.md');
+    fs.writeFileSync(p, ['# Review: thing (target= plan )', '', '## Findings', '', 'Finding 1 — x.', ''].join('\n'));
+    assert.strictEqual(formatDecision(decide(p, -1)), 'replan 1');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+check('14b. "  (target=plan)" with leading extra space -> counts as plan (replan)', () => {
+  const work = mkwork();
+  try {
+    const p = join(work, 'REVIEW.md');
+    fs.writeFileSync(p, ['# Review: thing  (target=plan)', '', '## Findings', '', 'Finding 1 — x.', ''].join('\n'));
+    assert.strictEqual(formatDecision(decide(p, -1)), 'replan 1');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
 console.log('----');
 if (fails === 0) { console.log('PASS (all fixtures)'); }
 else { console.log(`FAILURES: ${fails}`); process.exit(1); }

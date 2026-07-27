@@ -4,6 +4,15 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+// Parse the `(target=...)` token off the REVIEW.md header line (`# Review: <name> (target=plan|impl)`).
+// Whitespace-tolerant around `target=` and the value (e.g. `(target= plan )`). Returns the lowercased
+// target, or null when the header is missing/unparseable — decide() treats null as "assume plan" (see
+// its own comment for why).
+function parseTarget(content) {
+  const match = content.match(/\(\s*target\s*=\s*(\w+)\s*\)/);
+  return match ? match[1].toLowerCase() : null;
+}
+
 // Count non-empty, non-sentinel lines inside the `## Findings` section (header to next `##` header or
 // EOF). Prefix-agnostic on purpose — findings are one line each, bulleted or not. Section absent or
 // empty -> 0 (same as an explicit sentinel-only body). The sentinel check strips an optional leading
@@ -35,6 +44,16 @@ export function decide(reviewPath, prevCount) {
   } catch {
     // Absent file uniquely means the reviewer failed/died (a genuinely-clean review WRITES a sentinel
     // file) — fail open to continue rather than stalling the drive loop on a dead reviewer.
+    return { action: 'continue', count: 0, reason: 'no-review' };
+  }
+
+  // An explicit non-plan target (spec, impl, ...) means this REVIEW.md isn't the plan-review loop's
+  // input at all — read as "no plan review happened", identical to an absent file. A missing or
+  // unparseable header fails TOWARD counting as plan (not away from it): the loop is bounded by
+  // strict-decrease and every existing header-less fixture already exercises the counting path, so
+  // treating "can't tell" as "assume plan" is the safe default, not the permissive one.
+  const target = parseTarget(content);
+  if (target !== null && target !== 'plan') {
     return { action: 'continue', count: 0, reason: 'no-review' };
   }
 

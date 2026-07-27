@@ -1,7 +1,7 @@
 ---
 name: review
-description: This skill should be used when the user wants to qualitatively audit or assess the quality of a devloop feature against its own SPEC/PLAN — when they say "review this devloop feature", "review this feature's plan", "audit this feature's implementation", "is this plan well-shaped", or as a quality pass at the plan→implement seam or before ship. Delegates to the reviewer agent, which returns advisory one-line findings. Parameterized by target=plan|impl (default impl). Not a general code review — scoped to a devloop feature's artifacts.
-argument-hint: "<feature-name> [target=plan|impl]"
+description: This skill should be used when the user wants to qualitatively audit or assess the quality of a devloop feature against its own SPEC/PLAN — when they say "review this devloop feature", "review this feature's plan", "audit this feature's implementation", "check this spec for gaps", "is this plan well-shaped", or as a completeness pass at the spec→plan seam, a quality pass at the plan→implement seam, or before ship. Delegates to the reviewer agent, which returns advisory one-line findings. Parameterized by target=plan|impl|spec (default impl); an optional bare auto token is accepted for any target but only changes behavior for target=spec (autonomous runs). Not a general code review — scoped to a devloop feature's artifacts.
+argument-hint: "<feature-name> [target=plan|impl|spec] [auto]"
 allowed-tools:
   - Glob
   - Task
@@ -11,7 +11,9 @@ allowed-tools:
 
 This is a **thin** stage: it delegates the real work to the `reviewer` agent, which reads its own
 bounded set (`specs/<slug>/` + the feature's changed code), writes durable findings to
-`specs/<slug>/REVIEW.md`, and returns the same terse one-line findings.
+`specs/<slug>/REVIEW.md` — and, in autonomous `target=spec` runs, also appends negative-assumption
+entries to `specs/<slug>/ASSUMPTIONS.md` (see the Handoff below) — and returns the same terse
+one-line findings.
 `review` is the **deliberate inverse of the reasoning-blind verifier** — it *reads and judges*
 whether the plan and code are well-shaped: simple, secure, idiomatic, not over-engineered, not
 drifting from SPEC intent.
@@ -25,27 +27,41 @@ never present them as a blocker, never let them touch the verify verdict.
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
    empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
    `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
-   `target=plan|impl` token from the arguments; **default `impl`**. (`target` names the *artifact*
-   under review — deliberately not verify's `stage`; both accept `plan|impl`.)
+   `target=plan|impl|spec` token from the arguments; **default `impl`**. (`target` names the
+   *artifact* under review — deliberately not verify's `stage`, which only accepts `plan|impl`; the
+   third value, `spec`, has no verify equivalent.) Also parse an optional bare `auto` token — it only
+   matters for `target=spec` (see step 4's disclosure and the Handoff below); for `plan|impl` it is
+   parsed but inert.
 
-2. **Check the precondition.** Confirm `specs/<slug>/PLAN.md` exists (via Glob). If it does not, stop
-   and tell the user to run `/devloop:plan <feature-name>` first — review needs a plan to judge
-   against. (For `target=impl`, the "no implementation commits → run implement first" check lives in
-   the agent, which has git; do not attempt it here.)
+2. **Check the precondition.** `target=spec` needs `specs/<slug>/SPEC.md` (via Glob); if it does not
+   exist, stop and tell the user to run `/devloop:spec <feature-name>` first. `target=plan|impl` need
+   `specs/<slug>/PLAN.md` (via Glob); if it does not exist, stop and tell the user to run
+   `/devloop:plan <feature-name>` first — review needs a plan to judge against. (For `target=impl`,
+   the "no implementation commits → run implement first" check lives in the agent, which has git; do
+   not attempt it here.)
 
-3. **Dispatch the `reviewer` agent** via Task, passing `<slug>` and `target`. The agent reads its own
-   bounded working set, writes `specs/<slug>/REVIEW.md`, and returns findings. Do not read the PLAN or
-   the diff in this context — let the agent own that (context hygiene; the critique stays out of this
-   conversation).
+3. **Dispatch the `reviewer` agent** via Task, passing `<slug>`, `target`, and the `auto` token (when
+   given). The agent reads its own bounded working set, writes `specs/<slug>/REVIEW.md`, and returns
+   findings. Do not read the PLAN/SPEC or the diff in this context — let the agent own that (context
+   hygiene; the critique stays out of this conversation).
 
 4. **On return, surface the findings.** Report the agent's one-line findings and summary **as
    advisory input** — most-severe first, `Clean. Nothing to flag.` when empty. Never call them a gate,
    never block on them: a concern becomes a gate only by being made mechanical (promoted to a
    falsifiable SPEC `AC-N` that verify grades, or a hook that denies). The durable record is
    `specs/<slug>/REVIEW.md` (schema in `${CLAUDE_PLUGIN_ROOT}/skills/review/references/REVIEW.md`); the driver's
-   plan-review→re-plan loop reads its finding count, never a verdict.
+   plan-review→re-plan loop reads its finding count, never a verdict. **Disclosure:** under
+   `target=spec auto`, the agent has already appended any unadopted findings to
+   `specs/<slug>/ASSUMPTIONS.md` as negative assumptions — say so when surfacing the findings; an
+   attended `target=spec` run never writes ASSUMPTIONS.md.
 
 ## Handoff
+
+On **`target=spec`** → recommend addressing findings via a SPEC revision (a new AC, or an explicit
+`## Out of scope` note — never silently), then `/devloop:plan <feature-name>`. Under `auto`, the
+reviewer has already recorded any unadopted findings as negative ASSUMPTIONS entries, which ship's PR
+surfacing carries forward; under attended mode, leaving a finding unaddressed here means it is simply
+dropped (nothing is written on your behalf).
 
 On **`target=plan`** → recommend addressing any findings, then `/devloop:implement <feature-name>`
 (or continue via the driver). Drift and gaps are cheapest to fix now, before implementation commits —

@@ -28,8 +28,8 @@ are prompt markdown; the only runtime code is `scripts/` and the two hooks.
 
 ## Docs (read on demand)
 
-- `docs/ARCHITECTURE.md` — design rationale + the phased build roadmap (the canonical record of
-  what's built). Read it before changing pipeline stages, gates, or the agent/skill layout.
+- `docs/ARCHITECTURE.md` — design rationale. Read it before changing pipeline stages, gates, or
+  the agent/skill layout.
 - `docs/ARTIFACTS.md` — thin artifact → contract-file index.
 - `docs/USAGE.md`, `docs/EXAMPLES.md`, `CHANGELOG.md` — consumer docs.
 - Build methodology (dev tooling, not the shipped plugin): `docs/methodology/` playbooks, loaded

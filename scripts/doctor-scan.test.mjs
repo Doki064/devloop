@@ -75,6 +75,25 @@ function touchArtifact(dir, slug, name) {
   fs.writeFileSync(join(dir, 'specs', slug, name), '# content');
 }
 
+// PLAN-writing fixture helper (rewrittenTddHistory rows) — touchArtifact writes fixed '# content'
+// only; these rows need real PLAN.md task lines (`[tdd]`/`[standard]` tag + `` scope=`x` `` token).
+function writePlan(dir, slug, content) {
+  fs.mkdirSync(join(dir, 'specs', slug), { recursive: true });
+  fs.writeFileSync(join(dir, 'specs', slug, 'PLAN.md'), content);
+}
+
+// Commits a distinct file (new name each call, so there's always a real diff to commit) with the
+// given subject — used to build feat(<scope>)/test(<scope>) commit-history fixtures. `git add
+// <file>` deliberately, NOT `-A`: these rows also carry untracked specs/PLAN.md + .devloop/state
+// markers, which `-A` would sweep into the commit and trip the UNRELATED committed-marker BLOCK.
+let commitCounter = 0;
+function commitSubject(dir, subject) {
+  const name = `commit-${commitCounter++}.txt`;
+  fs.writeFileSync(join(dir, name), subject);
+  execFileSync('git', ['add', name], { cwd: dir });
+  execFileSync('git', ['commit', '-q', '-m', subject], { cwd: dir });
+}
+
 // Schema-valid INTENT.md (lints clean bare — see intent-lint.mjs) used by the front-end guard fixtures.
 // route param lets guard 2 flip Q1 to route=research without a RESEARCH.md sibling.
 function cleanIntent(route = 'user') {
@@ -612,6 +631,171 @@ check('25. active pointer w/ only .devloop/state/<slug>/ markers (pre-spec resum
     assert.strictEqual(fs.existsSync(join(work, '.devloop', 'state', 'active')), true); // pointer survives --fix
     assert.deepStrictEqual(fixed.fixed, []);
     assert.strictEqual(fixed.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 26-34. rewrittenTddHistory (Phase-4.5 slice C) — plan §Slice C rows (a)-(i). None of checks 1-25
+//    assert the FULL result object (always field-scoped), so the new field is additive-safe and
+//    every pre-existing check stays valid unchanged alongside these.
+
+// (a) intact pair (test committed before its feat) -> [].
+check('26 (row a). intact TDD pair -> rewrittenTddHistory []', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`a1` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'test(a1): add failing test');
+    commitSubject(work, 'feat(a1): implement a1');
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (b) squash-destroyed test (feat present, no test) -> scope listed, ISSUES in BOTH modes, never
+//    BLOCK (the check-19 both-modes pattern, test.mjs:453-481).
+check('26 (row b). squash-destroyed test(<scope>) -> listed, ISSUES both modes never BLOCK', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`b1` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(b1): implement b1'); // no preceding test(b1) commit — the destroyed pair
+
+    const auto = doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.deepStrictEqual(auto.rewrittenTddHistory, ['b1']);
+    assert.strictEqual(auto.verdict, 'ISSUES'); // NEVER BLOCK, even in auto mode
+
+    const attended = doctorScan('foo', { cwd: work, mode: 'attended' });
+    assert.deepStrictEqual(attended.rewrittenTddHistory, ['b1']);
+    assert.strictEqual(attended.verdict, 'ISSUES');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (c) wrong order: test(<scope>) committed AFTER (newer than) the feat -> listed (positional check).
+check('26 (row c). test(<scope>) newer than feat(<scope>) -> listed', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`c1` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(c1): implement c1');
+    commitSubject(work, 'test(c1): add test after the fact'); // newer than the feat -> no OLDER test
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, ['c1']);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (d) standard-only PLAN -> [] (a standard task legitimately commits feat(<scope>) with no test).
+check('26 (row d). standard-only PLAN -> []', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [standard] scope=`d1` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(d1): standard task, no test needed');
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (e) plan.done absent (post-ship idle) -> [] — even with a firing history present.
+check('26 (row e). plan.done absent -> [] (post-ship idle window closed)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`e1` deps=[] covers=[AC-1]: do a thing\n');
+    // plan.done deliberately NOT written
+    commitSubject(work, 'feat(e1): implement e1'); // firing history present, still must not fire
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (f) PLAN.md absent -> [] — even with a firing history present.
+check('26 (row f). PLAN.md absent -> []', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchMarker(work, 'foo', 'plan.done');
+    // specs/foo/PLAN.md deliberately NOT written
+    commitSubject(work, 'feat(f1): implement f1'); // firing history present, still must not fire
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (g) mid-implement RED-only (test committed, no feat yet) -> [].
+check('26 (row g). mid-implement RED-only (test, no feat) -> []', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`g1` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'test(g1): add failing test'); // no feat yet
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (h) shared scope across two [tdd] rows in ONE PLAN, WITH a firing history present (feat, no test)
+//    -> [] (not evaluated — round-4: without the firing history this row passes vacuously).
+check('26 (row h). scope shared by two [tdd] rows in one PLAN -> [] (ambiguous, not evaluated)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(
+      work,
+      'foo',
+      '- **T1** [tdd] scope=`h1` deps=[] covers=[AC-1]: first task\n' +
+      '- **T2** [tdd] scope=`h1` deps=[] covers=[AC-2]: second task\n'
+    );
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(h1): implement h1'); // firing history present, still must not fire
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// (i) scope unique in the scanned PLAN but ALSO present in a SIBLING slug's PLAN, WITH the same
+//    firing history -> [] (a slug-scoped exactly-one build fails this row — the repo-wide guard's
+//    discriminator, round-3/4).
+check('26 (row i). scope unique in scanned PLAN but present in a SIBLING PLAN -> [] (repo-wide guard)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`i1` deps=[] covers=[AC-1]: do a thing\n');
+    writePlan(work, 'bar', '- **T1** [standard] scope=`i1` deps=[] covers=[AC-1]: unrelated sibling task\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(i1): implement i1'); // firing history present, still must not fire
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

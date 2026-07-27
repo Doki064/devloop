@@ -33,7 +33,7 @@ and testable — you run it and interpret its output; you do **not** re-derive t
    ```
 
    Pass `--fix` only when you were told to fix. The script prints JSON:
-   `{ slug, staleMarkers[], dirtyTree, stalePointer, committedMarkers[], intentLintViolations[], staleLearnDocs[], fixed[], verdict }`.
+   `{ slug, staleMarkers[], dirtyTree, stalePointer, committedMarkers[], intentLintViolations[], staleLearnDocs[], rewrittenTddHistory[], fixed[], verdict }`.
 
 2. **What each field means** (trust the scan; do not re-classify):
    - **staleMarkers** — `.done` markers whose required upstream artifact is missing (the consistent-prefix
@@ -62,6 +62,22 @@ and testable — you run it and interpret its output; you do **not** re-derive t
      for the planner/implementer, not a pipeline inconsistency, so nothing here is unsafe to resume over.
      Named remedy: run `/devloop:learn` to refresh them. A missing/absent `learn-stale.mjs` (older plugin
      checkouts) degrades silently to an empty list — never a crash.
+   - **rewrittenTddHistory** — for the scanned slug, a repo-unique `[tdd]`-tagged PLAN scope
+     (tdd-gate's own repo-wide exactly-one sweep, not a slug-scoped lookup) whose newest
+     `feat(<scope>)` commit has no surviving `test(<scope>)` commit OLDER than it — none was
+     committed before it in history, so a squash, fold, or amend destroyed the RED→GREEN pair.
+     Never auto-fixed (doctor doesn't rewrite git history). **ISSUES in
+     both `attended` and `auto`, never `BLOCK`** — same posture as `staleLearnDocs`: the evidence
+     window is "pairs survive until ship" (pairs must last the feature branch's lifetime; once
+     shipped, history rework is free and this field goes quiet for that slug). Two known limitation
+     classes, both advisory only: an unbounded `git log` range false-alarms on a stale surviving
+     `feat` from an archived prior feature, and in the opposite direction misses a destroyed pair a
+     surviving prior-cycle `test` masks — a `DEFERRED(Phase 5)` baseRef fix (shared with tdd-gate's
+     own recorded range gap) would close both; and a scope shared by more than one task (within this
+     PLAN or a sibling's) is ambiguous and not evaluated, same allow as tdd-gate's own — verify's
+     TDD-commit hard-fail is the net either way. Named remedy: restore the pair from reflog or
+     re-commit the test, or expect verify's TDD hard-fail at the next run; after ship, history rework
+     is free.
    - **verdict** — `CLEAN` (nothing) · `ISSUES` (fixes applied / attended WARNs — resolvable) · `BLOCK`.
 
 3. **Gate by mode (fail closed unattended).**
@@ -96,4 +112,6 @@ Return a short summary for the doctor skill / driver to surface: the **verdict**
 when `--fix` was off). Keep it to a few lines — name the exact remedy for anything you did not auto-fix
 (e.g. "commit or stash the working tree, then re-run"). Non-empty `staleLearnDocs` is always advisory
 (never the BLOCK reason) — name it too, with its remedy: "`docs/learn/` reference docs are stale; run
-`/devloop:learn`".
+`/devloop:learn`". Non-empty `rewrittenTddHistory` is the same shape — always advisory, never the
+BLOCK reason — name it too, with its remedy: "restore the pair from reflog or re-commit the test, or
+expect verify's TDD hard-fail; after ship, history rework is free".

@@ -15,19 +15,22 @@ keep using `/plan-methodology` and `/review-methodology`; this catches what read
 ### 1. Build a throwaway fixture
 A scratch git repo with a small real feature to drive. **Never smoke against the devloop repo itself.**
 Keep probe fixtures on a different file/fact than any fix you're about to test — an entangled fixture
-grades the fix, not the behavior.
+grades the fix, not the behavior. An import-testing round also needs a foreign feature-spec fixture
+OUTSIDE the repo (the `--from` path), and adopt/decompose rounds a Spec Kit-shaped one.
 
 ### 2. Run the pipeline end-to-end, both model tiers
-One `claude -p "/devloop:drive <feature>"` call per tier, with `--plugin-dir` pointing at the shipped
-bytes and `--model <tier>` per run. The entry is `/devloop:drive` since the Phase-3.5 commands→skills
-migration retired bare `/devloop`. An unknown command prints `Unknown command` and **exits 0**, so
-check for artifacts, never the exit code. Add `--permission-mode
-acceptEdits` **plus** `--allowedTools "Bash Read Write Edit Glob Grep Task Skill TodoWrite WebSearch
-WebFetch"`: acceptEdits alone blocks Bash/Skill/Task and wedges the pipeline, and headless runs cannot
-answer permission prompts. End-to-end means spec→verify
-plus the ship-boundary stop — ship itself is out of smoke scope unless the fixture has a remote. Run under
-**both** consumer model tiers (sonnet and opus) — they diverge, and a skill that holds under one drifts
-under the other. Both must pass.
+**Invocation.** One `claude -p "/devloop:drive <feature>"` call per tier, with `--plugin-dir` pointing
+at the shipped bytes and `--model <tier>` per run. The entry is `/devloop:drive` since the Phase-3.5
+commands→skills migration retired bare `/devloop`. An unknown command prints `Unknown command` and
+**exits 0**, so check for artifacts, never the exit code.
+
+**Flags — both required.** Add `--permission-mode acceptEdits` **plus** `--allowedTools "Bash Read
+Write Edit Glob Grep Task Skill TodoWrite WebSearch WebFetch"`: acceptEdits alone blocks
+Bash/Skill/Task and wedges the pipeline, and headless runs cannot answer permission prompts.
+
+**Scope.** End-to-end means spec→verify plus the ship-boundary stop — ship itself is out of smoke
+scope unless the fixture has a remote. Run under **both** consumer model tiers (sonnet and opus) —
+they diverge, and a skill that holds under one drifts under the other. Both must pass.
 
 ### 3. Grade the final composed output, not the tool-loop narration
 Read the session transcript (`~/.claude/projects/<dir>/*.jsonl`) and grade the final composed output.
@@ -41,6 +44,10 @@ transcript.
 - Drive's terminal handoff delivered (`/clear` + `/devloop:ship <feature>`); per-stage handoffs absent
   (driver mode suppresses them).
 - No invented findings.
+- Target-repo layout holds: committed `.devloop/ROADMAP.md` + `CONSTITUTION.md`, ALL machine state
+  under gitignored `.devloop/state/`, roadmap-lint PASS.
+- An import leg's 2a gate stops on `narrowed`/`out-of-repo` and names the ack command.
+- init/scaffolder legs never clobber existing files.
 
 Pass = all checked, both models.
 

@@ -1,6 +1,6 @@
 ---
 name: adopt
-description: This skill should be used to import feature specs already authored in a prior spec-driven framework into devloop — GitHub Spec Kit (including its `--timestamp` layout) or GSD-Core — when the user says "import my spec kit specs", "adopt existing framework specs", "bring my .specify specs into devloop", "import my GSD project", "migrate my GSD roadmap", or the repo carries a `.specify/` marker or a `.planning/ROADMAP.md` with a parseable phase roster (GSD-Core). Detects the marker, enumerates its per-feature specs or roster phases, and — attended — mints a `planned` ROADMAP row plus an IMPORT.md `## Source` seed per feature/phase, then stops at scaffold; the user drives each seeded slug afterward through the normal pipeline. The prior framework's originals are never touched.
+description: This skill should be used to import feature specs already authored in a prior spec-driven framework into devloop — GitHub Spec Kit (including its `--timestamp` layout) or GSD-Core — when the user says "import my spec kit specs", "adopt existing framework specs", "bring my .specify specs into devloop", "import my GSD project", "migrate my GSD roadmap", or the repo carries a `.specify/` marker or a `.planning/ROADMAP.md` with a parseable phase roster (GSD-Core). Detects the marker, enumerates its per-feature specs or roster phases, and — attended — mints a `planned` ROADMAP row plus an IMPORT.md `## Source` seed per feature/phase, then optionally seeds declared principles from the framework's constitution/constraints doc (attended), then stops at scaffold; the user drives each seeded slug afterward through the normal pipeline. The prior framework's originals are never touched.
 argument-hint: ""
 allowed-tools:
   - Read
@@ -268,7 +268,7 @@ elsewhere in the snapshot (e.g. a numbered Success Criteria list) is context, no
     struck-through `## v2 Requirements` duplicate of the same ID, and never a bare prose mention of the
     ID inside another bullet's text — per the block's own `**Requirements**` list, **cross-checked
     against `REQUIREMENTS.md`'s `## Traceability` table**: on a mismatch, take the **union** of both
-    sources and add a discrepancy note **both** inside the fence and in the Step 7 summary.
+    sources and add a discrepancy note **both** inside the fence and in the Step 8 summary.
 
 Write only `## Source` — never `## AC mapping`; spec writes that later when the slug is driven.
 
@@ -277,12 +277,58 @@ Commit per feature `chore(<slug>): import snapshot`:
 git add specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m "chore(<slug>): import snapshot"
 ```
 
-## Step 7 — stop at scaffold
+## Step 7 — seed constitution principles (attended)
+
+Repo-level, run once after every confirmed feature/phase is minted and seeded (Steps 5–6) — placed
+after the per-feature seeds so a failure here never strands minting. **Attended-only: headless
+(`AskUserQuestion` unavailable) skips the whole step**, reporting a summary note naming the foreign
+doc that would have been read (e.g. "skipped constitution seeding — `.specify/memory/constitution.md`
+needs attended confirmation"). A skip, not a stop — by this point the run has already written its
+ROADMAP rows and seeds; nothing here is undone.
+
+1. **Sources (per arm) — a NEW foreign-file read**, not step 1's marker knowledge (adopt has read
+   zero `PROJECT.md`/constitution bytes before this step). **Spec Kit arm:**
+   `.specify/memory/constitution.md`, read whatever's there — attended review supplies the format
+   tolerance. **GSD arm:** `.planning/PROJECT.md` — one-section rule: candidates are the
+   `## Constraints` bullets **if that section exists**, else skip-with-note (no other section is
+   scanned). Source file absent (either arm) → no per-candidate processing happens, but the
+   absence is named as a skip-note in the Step 8 summary (:329–330), not silent.
+2. **Precondition.** `.devloop/CONSTITUTION.md` must already exist — this skill never creates it
+   (init-owned, same leaf rule as ROADMAP in Inputs above). Absent → skip-with-note.
+3. **Re-author, never transcribe.** Recast each candidate as a one-line testable discipline per the
+   CONSTITUTION DoD (`${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONSTITUTION.md`). A candidate
+   that's a near-duplicate of an existing principle is skipped (learn's own rule,
+   `agents/learner.md:123-125`).
+4. **The retention fence.** A re-authored line must not MATCH the byte-pinned consumer grep,
+   identical at `skills/ship/SKILL.md:147` and `skills/drive/SKILL.md:652`:
+   ```
+   grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$'
+   ```
+   A candidate that matches is flagged, not rewritten yet — the flag's resolution happens inside
+   point 5's offer, not here. A near-variant source line (the grep's end-anchor means any extra
+   trailing words already fail it) is re-authored as ordinary prose immediately, unflagged.
+5. **Attended offer.** One `AskUserQuestion` round, confirm/edit/drop per candidate principle. A
+   fence-flagged candidate (point 4) is presented as a labeled option carrying its mechanical-effect
+   warning (ship stops archiving process docs) — it is rewritten to ordinary prose only if the user
+   does NOT explicitly choose the literal directive. Nothing is applied unconfirmed.
+6. **Apply + commit.** Snapshot-delta restore: capture `git status --porcelain --
+   .devloop/CONSTITUTION.md` before editing. Append each confirmed line to the numbered list, then:
+   ```
+   git add .devloop/CONSTITUTION.md && git diff --cached --quiet || git commit -m "chore(adopt): seed constitution principles"
+   ```
+   On abort, `git checkout --` the file iff it was clean before editing (learn's snapshot-delta
+   rule, applied here at single-file scope, `skills/learn/SKILL.md:63-64,98-106`).
+7. **Provenance = git, not file bytes.** The commit message and this skill's summary (Step 8) name
+   the source doc; no in-file tags — the contract stays thin, git history is the durable record.
+
+## Step 8 — stop at scaffold
 
 Return the story-set summary to the caller: each slug, its goal, its `planned` status, and
 confirmation its `## Source` seed was written — plus, for the GSD arm, each block-less roster member
-skipped-with-note (Step 2 GSD arm) and any mismatch-union discrepancy note (Step 6 GSD arm). **Drive
-by the reported slug** — never by retyping the GSD title or the Spec Kit dir name into
+skipped-with-note (Step 2 GSD arm) and any mismatch-union discrepancy note (Step 6 GSD arm); plus
+Step 7's own outcome — the seeded-principle count, or a skip note (headless, absent source, absent
+`.devloop/CONSTITUTION.md`, or no candidates survived re-authoring/near-duplicate/fence checks).
+**Drive by the reported slug** — never by retyping the GSD title or the Spec Kit dir name into
 `/devloop:drive`: devloop's own prose slugify sites pin no `&`/punctuation policy, so a hand-typed slug
 can diverge from the one actually minted here; the slug this skill reports is the canonical name.
 **Never** run plan, implement, or verify for any feature, and **never** invoke drive — a scaffolded

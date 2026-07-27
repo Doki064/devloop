@@ -10,9 +10,11 @@
 2. <principle>
 ```
 
-**Writer discipline:** created only by `init`. Autonomous mode writes the minimal default (the single
-TDD principle, already hook-enforced); interactive mode proposes a default set for the user to
-confirm/edit.
+**Writer discipline:** three writers, one creator. `init` creates the file — autonomous mode writes
+the minimal default (the single TDD principle, already hook-enforced), interactive mode proposes a
+default set for the user to confirm/edit. `learn` merges evidence-backed proposals into an existing
+file. `adopt` appends attended-confirmed principles seeded from a prior framework's constitution/
+constraints doc. Only `init` ever creates the file.
 
 **Retention directive (optional principle):** a project that wants pipeline process docs
 (INTENT/RESEARCH/PLAN/VERIFY/REVIEW/ASSUMPTIONS) committed and kept in git writes the exact

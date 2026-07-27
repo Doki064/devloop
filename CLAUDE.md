@@ -1,6 +1,6 @@
 # devloop — Claude Code plugin for an autonomous SDD-TDD pipeline
 
-devloop runs a spec-driven, test-driven SDLC on *target* repos: `discuss → research → SPEC →
+devloop runs a spec-driven, test-driven SDLC on *target* repos: `discuss → research → spec →
 plan → implement → verify → ship`, plus a cross-cutting `doctor` and an advisory `review` lane,
 orchestrated by `/devloop:drive <feature>`. This repo is the plugin itself — skills and agents
 are prompt markdown; the only runtime code is `scripts/` and the two hooks.

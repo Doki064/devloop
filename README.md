@@ -3,9 +3,9 @@
 A Claude Code plugin that automates a **spec-driven, test-driven** software lifecycle — from a feature idea to a shipped PR — designed to run **autonomously** on your projects, at high quality.
 
 ## Pipeline
-Per feature: `discuss → research → SPEC → plan → implement → verify → ship`, with a cross-cutting `doctor` and an advisory `review` lane.
+Per feature: `discuss → research → spec → plan → implement → verify → ship`, with a cross-cutting `doctor` and an advisory `review` lane.
 
-The `discuss`/`research` front-end is **uncertainty-gated** — skipped when intent is already clear. The `SPEC → ship` core always runs. A driver sequences the whole pipeline autonomously, and each stage is also runnable on its own.
+The `discuss`/`research` front-end is **uncertainty-gated** — skipped when intent is already clear. The `spec → ship` core always runs. A driver sequences the whole pipeline autonomously, and each stage is also runnable on its own.
 
 Key ideas:
 - **The SPEC is a falsifiable contract** — every criterion maps to a test.

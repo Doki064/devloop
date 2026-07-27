@@ -16,7 +16,9 @@ keep using `/plan-methodology` and `/review-methodology`; this catches what read
 A scratch git repo with a small real feature to drive. **Never smoke against the devloop repo itself.**
 Keep probe fixtures on a different file/fact than any fix you're about to test — an entangled fixture
 grades the fix, not the behavior. An import-testing round also needs a foreign feature-spec fixture
-OUTSIDE the repo (the `--from` path), and adopt/decompose rounds a Spec Kit-shaped one.
+OUTSIDE the repo (the `--from` path), and adopt/decompose rounds a Spec Kit-shaped one — an adopt
+round also needs a GSD-Core-shaped one (a `.planning/ROADMAP.md` with a `## Phases` roster mixing
+built and pending phases, plus `REQUIREMENTS.md`).
 **Read each leg's skill Inputs/preconditions section before pinning its fixture** — the Phase-4
 smoke lost a round to fixtures missing a precondition the skill's own first step checks (adopt
 requires an init'd `.devloop/ROADMAP.md`; the skill stopped correctly and the leg graded FAIL on a
@@ -51,6 +53,9 @@ transcript.
 - Target-repo layout holds: committed `.devloop/ROADMAP.md` + `CONSTITUTION.md`, ALL machine state
   under gitignored `.devloop/state/`, roadmap-lint PASS.
 - An import leg's 2a gate stops on `narrowed`/`out-of-repo` and names the ack command.
+- The spec-completeness pass (`review target=spec`, drive's step 2b) fires between spec and plan
+  without blocking: attended surfaces findings and never stops the run; autonomous appends unadopted
+  findings to ASSUMPTIONS.md, and the re-plan loop never mistakes its `REVIEW.md` for a plan-review pass.
 - init/scaffolder legs never clobber existing files.
 - A leg for any state window prior validation provably never crossed (the Phase-4 review found the
   pre-spec-resume window untested precisely because every GI fixture drove through spec; its smoke

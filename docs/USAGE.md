@@ -63,7 +63,9 @@ discuss and spec ask you things when they need to. When `AskUserQuestion` isn't 
 or unattended run), discuss degrades to recording reversible defaults in `specs/<slug>/ASSUMPTIONS.md`
 instead — and ship puts every one of those in the PR body for you to confirm, `[irreversible]` entries
 first. spec instead carries anything still open into the SPEC as a `manual` criterion, which ship later
-surfaces as the PR's `## Manual checks` checklist.
+surfaces as the PR's `## Manual checks` checklist. An autonomous run's spec-completeness pass (`review
+target=spec auto`, between spec and plan) may add entries of its own too — unadopted findings surfaced
+the same way at ship.
 
 ### Stopping and resuming
 
@@ -130,7 +132,7 @@ everywhere.
 | `/devloop:drive` | `<feature> [--from <path>]` | Run the whole pipeline for one feature. |
 | `/devloop:init` | `[auto]` | Bootstrap the repo (ROADMAP, CONSTITUTION, gitignore fence). |
 | `/devloop:learn` | `[auto]` | Read the codebase and (re)generate `docs/learn/*.md`; may propose evidence-cited principles for the constitution. Greenfield repos report a clean no-op. |
-| `/devloop:adopt` | — | Detect a prior framework's specs (currently GitHub Spec Kit's `.specify/`) and scaffold a `planned` roadmap row + import snapshot per feature. Originals are never touched. |
+| `/devloop:adopt` | — | Detect a prior framework's specs — GitHub Spec Kit's `.specify/` (including its `--timestamp` layout) or a GSD-Core `.planning/ROADMAP.md` roster — and scaffold a `planned` roadmap row + import snapshot per feature/phase. Originals are never touched. Attended runs also offer to seed `.devloop/CONSTITUTION.md` from the source's declared principles. |
 | `/devloop:decompose` | `<feature>` | Split one feature spec into per-slice delivery stories, each scoped to a single engineer and repo, scaffolding a `planned` row + snapshot each. |
 | `/devloop:doctor` | `[<feature>] [--fix]` | Diagnose pipeline health; `--fix` applies the work-safe repairs. |
 | `/devloop:ship` | `<feature>` | Push the branch and open the PR. |
@@ -140,13 +142,16 @@ everywhere.
 | `/devloop:plan` | `<feature> [replan]` | Turn the SPEC into a task plan. |
 | `/devloop:implement` | `<feature>` | Work the plan into code, test-first. |
 | `/devloop:verify` | `<feature> [stage=plan\|impl]` | Grade the feature against its SPEC (`impl` default). |
-| `/devloop:review` | `<feature> [target=plan\|impl]` | Advisory quality findings (`impl` default). Never gates. |
+| `/devloop:review` | `<feature> [target=plan\|impl\|spec] [auto]` | Advisory quality findings (`impl` default); `target=spec` runs a pre-plan completeness audit and accepts a bare `auto` token for autonomous runs. Never gates. |
 
 `adopt` and `decompose` are **scaffolders**: they stop after minting the `planned` rows and snapshots
 and never invoke drive. You drive each scaffolded slug yourself afterwards. Both need
-`.devloop/ROADMAP.md` to exist — run `/devloop:init` first. Both are attended by default; without
-`AskUserQuestion` they proceed only for a single, collision-free feature and otherwise stop and tell
-you to re-run interactively.
+`.devloop/ROADMAP.md` to exist — run `/devloop:init` first. Both are attended by default. Headless
+(no `AskUserQuestion`), `decompose` and `adopt`'s Spec Kit arm proceed only for a single,
+collision-free feature and otherwise stop and tell you to re-run interactively; `adopt`'s GSD arm
+instead proceeds with its checkbox-derived pending-phase set even when there's more than one,
+stopping only on a slug collision, both-marker ambiguity, or a source-identity flag (an edited-source
+re-run naming an already-imported phase).
 
 `ship` is the one command Claude will never select on its own — you always type it.
 
@@ -160,7 +165,8 @@ The constitution holds your project's thin, non-negotiable principles — the th
 respects while specifying and planning. init writes a starting set (autonomous mode writes just the
 TDD principle, *"All behavior lands via a failing test first"*). **Edit it freely.** On a brownfield
 repo, `/devloop:learn` can propose additional principles the codebase already enforces, each with
-cited evidence.
+cited evidence. Attended `/devloop:adopt` runs can also seed principles re-authored from a prior
+framework's constitution-like doc — confirmed one at a time before anything is appended.
 
 Keep them enforceable as discipline, not file-by-file rules — those belong in a linter or hook.
 
@@ -212,7 +218,9 @@ Omit the feature name and doctor reads the in-flight one from `.devloop/state/ac
 
 - **CLEAN** — nothing to report.
 - **ISSUES** — resolvable: safe fixes applied, or warnings that don't block. Stale `docs/learn/` docs
-  always land here (remedy: `/devloop:learn`), never as a block.
+  always land here (remedy: `/devloop:learn`), never as a block. A destroyed `test(scope)→feat(scope)`
+  pair on a repo-unique TDD task lands here too (remedy: restore the pair from reflog or re-commit the
+  test), also never a block — verify's TDD hard-fail is the eventual backstop if you don't.
 - **BLOCK** — the pipeline must not resume. drive runs doctor before every resume and stops on a
   BLOCK.
 

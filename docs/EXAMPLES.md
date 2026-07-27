@@ -23,7 +23,9 @@ life, or jump to the one matching your situation.
 ```
 
 **You'll be asked:** scoping questions (goal, success criteria, edge cases), answered into
-`specs/add-a-version-command/INTENT.md` — none at all if your intent is already clear.
+`specs/add-a-version-command/INTENT.md` — none at all if your intent is already clear. Between spec
+and plan, the spec-completeness review (`review target=spec`) may also surface an implied gap the
+SPEC doesn't state — adopt it as a new criterion, or skip and move on.
 
 **What lands:**
 
@@ -137,6 +139,8 @@ session) and sits at `./specs-inbox/password-reset.md`. Bring it through the fro
 
 **You'll be asked** about every gap marker in the source (`[Needs clarification]`, `To be
 validated`, a tracker `Not Started`) — each becomes a triage question rather than a silent guess.
+Between spec and plan, the spec-completeness review surfaces the same way as in walkthrough 1 —
+adopt any gap it finds, or skip.
 
 **What lands:**
 
@@ -221,9 +225,16 @@ commits: chore(adopt): mint planned ROADMAP rows
 | user-login | planned | email + password sign-in | med | [] | sign-in only; no SSO |
 ```
 
-**The Spec Kit originals are never modified or deleted,** and adopt **stops at scaffold** — no plan,
-no implement, no drive. Headless, a multi-feature import or any flagged collision stops and asks for
-an attended run; a single feature with no collision proceeds.
+**The prior framework's originals are never modified or deleted,** and adopt **stops at scaffold** —
+no plan, no implement, no drive (the same holds for a GSD-Core `.planning/ROADMAP.md` roster, adopt's
+other supported source). Headless, a multi-feature Spec Kit import or any flagged collision (either
+framework) stops and asks for an attended run; a GSD import instead proceeds with its
+checkbox-derived pending-phase set even when there's more than one, stopping only on a collision,
+both-marker ambiguity, or an already-imported-source flag.
+
+**You'll be asked**, once scaffolding finishes, to confirm/edit/drop each principle devloop
+re-authors from `.specify/memory/constitution.md` before anything is appended to
+`.devloop/CONSTITUTION.md`.
 
 **Next:** drive each seeded slug normally, one at a time (`/devloop:drive user-login`) — spec flips
 the row `planned` → `active` and re-authors from the seeded source, exactly as in walkthrough 3.

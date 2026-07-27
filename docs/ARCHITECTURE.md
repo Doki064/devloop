@@ -11,19 +11,19 @@ devloop takes **Spec Kit's spec-as-contract rigor** but rejects its **linear rig
 **devloop's flexibility = scoped re-entry, not loosened rigor:** blast-radius re-gating + contract-down/evidence-up traceability + bounded working set mean a change re-runs only what it affects. The SPEC contract is the invariant; the re-run scope is what flexes.
 
 ## Pipeline
-Per feature: `discuss → research → SPEC → plan → implement → verify → ship`, with cross-cutting `doctor` (pipeline health) and advisory `review` (quality). `discuss`/`research` are **uncertainty-gated** (skip when intent is clear); `SPEC → ship` always runs. A **driver** sequences it autonomously; each stage is also runnable standalone (`/devloop:drive <feature>` vs `/devloop:<stage> <feature>`).
+Per feature: `discuss → research → spec → plan → implement → verify → ship`, with cross-cutting `doctor` (pipeline health) and advisory `review` (quality). `discuss`/`research` are **uncertainty-gated** (skip when intent is clear); `spec → ship` always runs. A **driver** sequences it autonomously; each stage is also runnable standalone (`/devloop:drive <feature>` vs `/devloop:<stage> <feature>`).
 
 | Stage | Kind | Notes |
 |---|---|---|
 | discuss | skill (inline) | Interactive Q&A; degrades to autonomous (self-Q&A, records ASSUMPTIONS). Appends Answers to the triage-seeded INTENT (triage emits the open-questions ledger). |
 | research | skill→agent | Isolated, may fan out parallel researchers. Mode-aware (greenfield=external; brownfield=+internal). Bounded by open-questions; unanswered→named risks. |
 | spec | skill (inline) | Convergent. DURABLE SPEC.md: mechanically-checkable criteria (Truths/Artifacts/Links) with criterion IDs. |
-| plan | skill→agent | SPEC → tasks tagged `tdd|standard`, scope-token, `[P]` parallel marker, deps. Each task fits **one context window** (coherence-cliff law). |
+| plan | skill→agent | SPEC.md → tasks tagged `tdd|standard`, scope-token, `[P]` parallel marker, deps. Each task fits **one context window** (coherence-cliff law). |
 | implement | skill→agent | Per-task; TDD tasks do RED `test(scope)` → GREEN `feat(scope)` → optional REFACTOR. `isolation: worktree` + `baseRef: head` (Phase 5; current build works the current tree). Comprehension-first (query code-graph before writing). |
 | verify | skill→agent | **Reasoning-blind**: judges artifacts + real test output + git log, never the implementer's narrative. Parameterized (plan-verify=goal-backward; impl-verify=run tests + TDD-commit check). |
 | ship | skill (inline, `disable-model-invocation:true`) | Push branch + open PR **only** — never auto-merge/force-push/push-to-default. PR = the human checkpoint. Idempotent. |
 | doctor | skill→agent | Pipeline-health diagnostic (distinct from verify): artifact consistency, staleness/drift, stage coherence, git hygiene. Report + optional `--fix`. On-demand + auto pre-resume. |
-| review | skill→agent | Advisory quality lane (reads & judges — the inverse of verify). Parameterized `target=plan\|impl`. plan-review at the plan→implement seam; impl-review on-demand pre-ship. Findings only, never gates. |
+| review | skill→agent | Advisory quality lane (reads & judges — the inverse of verify). Parameterized `target=plan\|impl\|spec` (spec = a pre-plan completeness audit hunting the AC a frozen SPEC never requires, advisory). plan-review at the plan→implement seam; impl-review on-demand pre-ship. Findings only, never gates. |
 
 **Agents are FUNCTIONAL** (researcher/planner/implementer/verifier/doctor/reviewer), not a persona team — role expertise as concrete in-prompt directives (persona prompting gives no accuracy gain; wins come from task-decomposition + structured artifact handoffs).
 
@@ -181,13 +181,15 @@ MVP-first; each phase independently testable; implementation decisions deferred 
 
   **GI-11** proven live headless: a revised source narrowing an AC (an out-of-repo integration added to AC-1) drove `## Source` overwrite to v2, a `narrowed` mapping row, and drive's step-2a **STOP before plan** with the divergence surfaced; the seeded state also surfaced (and validated) the committed-`.done`-marker doctor BLOCK before the branch ran.
 
-  **Built (slice 5b — framework detect-and-import, Spec Kit pilot):**
+  **Built (slice 5b — framework detect-and-import, Spec Kit + GSD):**
   - A standalone, drive-free `adopt` skill (`skills/adopt/SKILL.md`, a `decompose` sibling triggered by intent, **not** wired into drive — the phantom-parent verdict binds it) that carries a prior framework's existing specs into devloop.
-  - It detects the `.specify/` marker (web-verified against live `github/spec-kit`; init does **not** detect — detection lives in the skill, so the greenfield-vs-brownfield auto-detect axis is unchanged), enumerates repo-root `specs/<NNN-name>/spec.md`, and — attended — reuses decompose's batch-mint→lint-once→commit→per-slice-seed to mint a `planned` ROADMAP row + a `specs/<slug>/IMPORT.md` `## Source` whole-spec snapshot per feature, then stops at scaffold (headless N>1 stops-and-surfaces, 1:1 proceeds).
-  - **Load-bearing:** the devloop slug is **disjoint** (strip the `NNN-` prefix) so devloop's `specs/<slug>/` never co-locates with — and on a case-insensitive FS clobbers — Spec Kit's repo-root `specs/<NNN-name>/` originals (kept byte-untouched, never a LEARN-pass absorb — that earlier framing was superseded once init/learn's real division of labor was read).
+  - It detects a prior framework via a marker table — Spec Kit's `.specify/` (web-verified against live `github/spec-kit`) and GSD-Core's `.planning/ROADMAP.md` with a parseable `## Phases` roster; init detects **neither** (detection lives in the skill, so the greenfield-vs-brownfield auto-detect axis is unchanged) — enumerates repo-root `specs/<NNN-name>/spec.md` (Spec Kit) or the roster's phases via a section-agnostic `### Phase <N>` block scan (GSD; `## Backlog` excluded; completion checkbox-derived, never from dirs), and — attended, full set offered — reuses decompose's batch-mint→lint-once→commit→per-slice-seed to mint a `planned` ROADMAP row + a `specs/<slug>/IMPORT.md` `## Source` seed per feature, then stops at scaffold. Headless posture is per-arm: Spec Kit N>1 stops-and-surfaces (1:1 proceeds); GSD's headless subset is fixed to the checkbox-derived pending roster and proceeds (collisions, both-marker ambiguity, or a source-identity flag still stop).
+  - **Load-bearing:** the devloop slug is **disjoint** — Spec Kit strips the full leading numeric prefix (`\d{3,}-`, or the `--timestamp` rider's `\d{8}-\d{6}-`), GSD slugifies the roster title with a pinned normalization (`&`→`and`, other punctuation runs→one hyphen) — so devloop's `specs/<slug>/` never co-locates with — and on a case-insensitive FS clobbers — Spec Kit's repo-root `specs/<NNN-name>/` originals (kept byte-untouched, never a LEARN-pass absorb — that earlier framing was superseded once init/learn's real division of labor was read); GSD sources live under `.planning/`, never repo-root `specs/`, so this clobber class cannot arise for that arm.
   - Own-outputs re-detection is guarded case-independently by a devloop-artifact exclusion, not filename case.
   - init gains a generic brownfield `adopt` hint, and a producer-agnostic umbrella sweep genericizes the `## Source`-producer / `planned`-minter mentions across the IMPORT.md/ROADMAP contracts + readers (no closed roster anywhere).
-  - Constitution principle-seeding, BMAD/GSD markers, and `--timestamp`-mode dirs are deferred Phase-4 import follow-ons.
+  - Constitution principle-seeding is now **built** (see the Post-Phase-4 roadmap entry below);
+    **BMAD is retired, demand-gated** — a marker-table row + arm lands when a real BMAD repo shows
+    up, since its format facts need re-verifying live at that point rather than assumed now.
   - GI-15 proven live headless; 4 dogfood rounds (a recurring enumeration class dissolved by restructuring the sweep, not patching it).
 
   **Built (namespace slice — `.devloop/` as the committed home):**
@@ -197,9 +199,70 @@ MVP-first; each phase independently testable; implementation decisions deferred 
   - init scaffolds the two-line fence (`.devloop/state/` + `.devloop/archive/`); headless scratch fixtures now seed the committed durables AND the fence lines.
   - GI-21 (scaffold + byte-identical never-clobber re-run) and GI-22 (three legs: markers land in `state/` with doctor CLEAN + `chore(<slug>)`-scoped ROADMAP mint; marker-resume skips completed stages while a pre-seeded one-shot survives; fresh-run reset clears stale one-shots) proven live headless.
 
-  **Remaining:** consider an optional initiative/epic grouping (co-locating related feature specs + a sub-index between project-root ROADMAP and `specs/<slug>/`) for a single cohesive multi-feature effort.
+  **Considered and rejected — initiative/epic grouping** (co-locating related feature specs + a
+  sub-index between project-root ROADMAP and `specs/<slug>/`): YAGNI, 2026-07-27 — `depends[]` +
+  Boundary already express cross-feature relationships; decompose/adopt mint sibling sets with
+  inter-sibling `depends` wired at mint time; the real GSD migration landed flat with no nesting
+  need; a nesting layer would touch every stage's bounded-set path for a need that hasn't shown up.
+  User-confirmed.
 
-  **Bug-lane inline path** (deferred) — the two-way design routed zero-blast-radius bugs to a guarded inline fix + repro test bounded by the Phase-3.5 heal-escalation rule; slice 4 shipped assess + pipeline only and deferred inline, the recorded `route:` accumulating the evidence to revisit it.
+  **Bug-lane inline path** (retired 2026-07-27) — the two-way design routed zero-blast-radius bugs to a guarded inline fix + repro test bounded by the Phase-3.5 heal-escalation rule; slice 4 shipped assess + pipeline only and deferred inline, the recorded `route:` accumulating the evidence to revisit it. Retired as won't-do unless the accumulated `route:` evidence shows demand; the cut rationale at the slice-4 record above stands.
+- **Post-Phase-4 (pre-Phase-5).**
+
+  **Built (spec-completeness pass — `review target=spec`):**
+  - `agents/reviewer.md`'s `target` enum gains `spec` — a bounded pre-plan set (SPEC/INTENT/ASSUMPTIONS/CONSTITUTION/this feature's ROADMAP-row Boundary; no PLAN, no code, no RESEARCH) hunting the AC a frozen SPEC implies but never requires, via spec's own taxonomy plus a free adversarial pass (empty states, deletion/undo, permission boundaries, limits, each happy path's unhappy path); noise-suppressed against an existing AC (checked first), an `## Out of scope` entry, an ASSUMPTIONS entry, or a settled INTENT Q/D — capped ≤7, most-severe first.
+  - Drive's new **step 2b** (after 2a, no `.done` marker, no resume entry — skips outright on any resume entry at plan-or-later; skips on a bug-lane INTENT since a bug SPEC's deliberate single `AC-1` must not collect completeness noise): attended surfaces findings via AskUserQuestion (adopt-all/pick/none, recommendation-first) and re-specs adopted findings through spec's new **add-only** rule (each lands as a new `AC-N`, never Replace, no revise-vs-replace prompt, 2b itself not re-run that pass); autonomous never stops.
+  - **Autonomous-only negative-ASSUMPTIONS conduit** — under a bare `auto` token the reviewer appends each unadopted finding to ASSUMPTIONS.md as a lint-conforming negative assumption (numbered above the highest used `A<N>`; formalizes to `## Out of scope`, never an `AC-N` — spec's step-4 sweep and its Inputs read are bound to the same rule), the only shape that survives REVIEW.md's latest-write-wins past the plan seam; attended runs write nothing.
+  - Consumer guards: `scripts/replan-decision.mjs`'s parser and the planner's re-plan read both key off the `REVIEW.md` header's `target=` — an explicit non-`plan` target reads as `no-review` (identical to absence); a missing/unparseable header still counts as `plan` (fails toward the loop) — so a spec-completeness pass never masquerades as a plan-review finding.
+  - GI-23 proven live headless.
+
+  **Built (GSD adopt arm + Spec Kit `--timestamp` rider):**
+  - `adopt`'s marker table gains GSD-Core (`.planning/ROADMAP.md` with a parseable `## Phases` roster; both markers present → attended asks, headless stops-and-surfaces); enumeration is **roster-only, never dirs** — section-agnostic `### Phase <N>` block extraction terminated at the next `^#{1,3} ` heading or EOF (`## Backlog` excluded), decimal phases ordinary, a block-less roster member skipped-with-note.
+  - Per-slug seeds compose `specs/<slug>/IMPORT.md` `## Source` with a `source ACs: <CAT>-<NN>, …` roster line (requirement bullets selected by bullet-start anchor, v1-only, cross-checked against `REQUIREMENTS.md`'s Traceability table) — the new `IMPORT.md` contract precedence rule that spec's `## AC mapping` derivation, its write site, and the re-import withdrawal sweep all read.
+  - Headless: the GSD arm's checkbox-derived pending subset **proceeds** (the Spec Kit N>1 stop is that arm's own invariant, unchanged); collisions, both-marker ambiguity, and a source-identity flag (an edited-source re-run naming an already-imported phase/spec — both arms) still stop.
+  - Spec Kit's `--timestamp`-mode dirs (`^\d{8}-\d{6}-`) move from skipped to imported, stripped to the bare slug.
+  - GI-24 proven live headless.
+
+  **Built (history-rework guard — doctor):**
+  - `scripts/doctor-scan.mjs` gains `rewrittenTddHistory`: for the scanned slug, fires only inside
+    the in-flight window (`plan.done` present, swept by ship in both retention modes, re-dropped on
+    every re-drive route) on a repo-unique `[tdd]` PLAN scope (tdd-gate's own repo-wide exactly-one
+    sweep, cwd-parameterized, not a slug-scoped lookup) whose newest `feat(<scope>)` commit has no
+    surviving `test(<scope>)` commit OLDER than it — none was committed before it in history —
+    making doctor's coverage exactly equal tdd-gate's own enforcement surface, never wider.
+  - **WARN posture**: ISSUES in both `attended` and `auto`, never `BLOCK` (the `staleLearnDocs`
+    shape) — the attended surface + report are the audience, verify's TDD-commit hard-fail stays
+    the actual gate.
+  - Two documented limitation classes, both advisory-only: an unbounded `git log` range false-alarms
+    or misses depending on direction (shares a `DEFERRED(Phase 5)` baseRef fix with tdd-gate's own
+    recorded gap); a scope shared by more than one task is ambiguous and not evaluated, same as
+    tdd-gate's own allow.
+  - `scripts/doctor-scan.test.mjs` rows (a)–(i) prove intact/destroyed/reordered/standard-only/
+    idle/absent-PLAN/mid-implement/shared-scope/sibling-PLAN cases, incl. the both-modes
+    never-BLOCK assertion — no live GI needed, a pure script feature.
+
+  **Built (constitution principle-seeding — adopt):**
+  - `adopt` gains **Step 7 — seed constitution principles (attended)** (the stop renumbers to
+    Step 8): per arm, reads a NEW foreign-file source (Spec Kit's `.specify/memory/constitution.md`,
+    whatever's there; GSD's `.planning/PROJECT.md` `## Constraints` bullets if that section exists)
+    and re-authors each candidate into a one-line testable discipline, skipping near-duplicates of
+    existing principles.
+  - **Attended-only** — one `AskUserQuestion` round, confirm/edit/drop per principle; headless runs
+    skip the step with a summary note naming the source doc. `.devloop/CONSTITUTION.md` absent →
+    skip-with-note (adopt never creates it, same leaf rule as ROADMAP).
+  - **The retention fence**: a re-authored line must not match the byte-pinned `Process docs: keep`
+    grep (`skills/ship/SKILL.md:147`, `skills/drive/SKILL.md:652`) unless the user explicitly
+    confirms the directive with its mechanical effect named in the offer.
+  - Confirmed lines append to the numbered list under a guarded commit
+    (`chore(adopt): seed constitution principles`) with snapshot-delta restore on abort (learn's
+    single-file rule).
+  - **Three-writer roster**: `skills/init/references/CONSTITUTION.md` now names all three — init
+    creates; learn merges evidence-backed proposals; adopt appends attended-confirmed seeded
+    principles. Create stays init-only.
+  - GI-25 proven live headless: a headless `/devloop:adopt` over a GSD fixture with a
+    `## Constraints`-bearing PROJECT.md ran the normal pending-set import, left
+    `.devloop/CONSTITUTION.md` byte-identical with no seed commit, and reported the step-7
+    skip note naming the foreign doc and its candidate bullets.
 - **Phase 5 — Hardening.**
   - Readonly-paths + invariant hooks.
   - Ship idempotency.

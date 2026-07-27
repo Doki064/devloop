@@ -15,16 +15,11 @@ Key ideas:
 
 Spec-Kit-grade rigor without Spec-Kit's rigidity.
 
-## Status
-Early development, built in phases — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
-**Phases 1–3.5 complete:**
-- **Core SDD-TDD loop** — the `spec` → `ship` stages, advisory `review` lane, and tag-aware TDD commit hook.
-- **Orchestration** — the `drive` orchestrator (`/devloop:drive <feature>`), self-heal, resume-from-artifacts, the `doctor` health check, and the plan-review→re-plan loop.
-- **Uncertainty-gated front-end** — `discuss`/`research` with blast-radius re-gating (`REGATE`), wired through the driver.
-- **Modernization + hardening batch** — artifact-contract split, reverse-trace audit, plan-exit coverage lint, heal-exhaustion escalation, and research spikes.
-
-Next: Phase 4 (brownfield + multi-feature).
+## Documentation
+- **[docs/USAGE.md](docs/USAGE.md)** — how to run it.
+- **[docs/EXAMPLES.md](docs/EXAMPLES.md)** — worked walkthroughs.
+- **[CHANGELOG.md](CHANGELOG.md)** — what's in it.
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — design and rationale.
 
 ## Requirements
 - **`git`, `node`, and the [`gh` CLI](https://cli.github.com/)** — ship uses `gh` to open the PR.

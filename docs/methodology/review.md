@@ -80,7 +80,11 @@ Run every landed slice against these; headline findings tend to come from here:
   session, or a slice that landed from elsewhere — do it inline with your own tools; a fresh agent would
   only cold-start the context you already hold. **But when you *built* this slice in the same session,
   inline review shares the build's blind spots — then dispatch a fresh-context reviewer for the analysis
-  (as the planning methodology does) and apply/revalidate/commit the fixes yourself.** The freshness is
+  (as the planning methodology does) and apply/revalidate/commit the fixes yourself.** When dispatching
+  several reviewers in parallel, give each a **distinct lens** (cross-stage seams / empirical code
+  probes / docs-contracts) — the Phase-4 namespace round's headline finding came from the seams lens
+  while the code lens ran the same file's probes clean; diversity catches what redundancy can't. And
+  **fresh means a NEW agent per fold**: a reviewer that proposed a fix cannot grade it. The freshness is
   what matters, not the agent boundary. The `skill-reviewer`/`plugin-validator` dispatches stay only for
   the *validate-after-edit* step (the project's sanctioned tooling).
 - Don't fix polish that triggers a mandatory re-validation for a marginal wording gain.

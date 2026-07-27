@@ -17,6 +17,10 @@ A scratch git repo with a small real feature to drive. **Never smoke against the
 Keep probe fixtures on a different file/fact than any fix you're about to test — an entangled fixture
 grades the fix, not the behavior. An import-testing round also needs a foreign feature-spec fixture
 OUTSIDE the repo (the `--from` path), and adopt/decompose rounds a Spec Kit-shaped one.
+**Read each leg's skill Inputs/preconditions section before pinning its fixture** — the Phase-4
+smoke lost a round to fixtures missing a precondition the skill's own first step checks (adopt
+requires an init'd `.devloop/ROADMAP.md`; the skill stopped correctly and the leg graded FAIL on a
+harness defect).
 
 ### 2. Run the pipeline end-to-end, both model tiers
 **Invocation.** One `claude -p "/devloop:drive <feature>"` call per tier, with `--plugin-dir` pointing
@@ -48,6 +52,9 @@ transcript.
   under gitignored `.devloop/state/`, roadmap-lint PASS.
 - An import leg's 2a gate stops on `narrowed`/`out-of-repo` and names the ack command.
 - init/scaffolder legs never clobber existing files.
+- A leg for any state window prior validation provably never crossed (the Phase-4 review found the
+  pre-spec-resume window untested precisely because every GI fixture drove through spec; its smoke
+  leg then live-confirmed the fix).
 
 Pass = all checked, both models.
 
@@ -73,3 +80,14 @@ the expensive failure; this check is cheaper than any round.
 - Every failure either fixed (premise-verified, re-smoked) or recorded as an accepted residual with the
   release notes.
 - Fixture repo deleted.
+
+## Shipping the phase (after a green smoke)
+1. **Fold the working history** into logical commits (one per slice/milestone): build the new chain
+   with `git commit-tree` on each group's boundary tree — the final tree is byte-identical by
+   construction; verify anyway (`git diff --quiet <newtip> <oldtip>`). Tag the pre-fold tip
+   (`phase<N>-pre-fold`) before moving the branch.
+2. **Re-key hash citations.** A fold orphans every raw commit-hash/range cite; sweep tracked docs
+   AND the local handoff/memory for pre-fold hashes. Committed docs should cite tags or PRs, never
+   raw commit ranges — those rot on any fold.
+3. **Push the topic branch and open the PR** titled per convention (`Phase <N> — <name>`), body at
+   capability level. Merging is the user's gate — never merge or push to `main`.

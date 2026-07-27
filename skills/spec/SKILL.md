@@ -99,7 +99,9 @@ only what informs this feature, never the whole project:
    **Import re-authoring.** When `IMPORT.md` exists (an imported or decomposed feature), its `## Source` section is
    evidence, never already-formed criteria: re-author each source AC into a falsifiable EARS
    statement with a real check-tag, in devloop's own words — never byte-copy a source AC's sentence
-   into an `AC-N`. A source AC that maps cleanly becomes one devloop `AC-N` tagged **covered**. One
+   into an `AC-N`. When the seed's `## Source` reference line carries a `source ACs:` roster, that
+   roster is the source-AC set for re-authoring, the `## AC mapping` rows, and the re-import
+   withdrawal sweep below; numbered content outside it is context. A source AC that maps cleanly becomes one devloop `AC-N` tagged **covered**. One
    whose re-authoring only carries *part* of the source AC is **narrowed** — record why the dropped
    remainder was cut under `## Out of scope` **with that reason** (same named-never-silent discipline
    as the completeness sweep below), and mark its `## AC mapping` row `narrowed`. Spec does **not**

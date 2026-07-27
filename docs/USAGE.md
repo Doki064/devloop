@@ -71,8 +71,8 @@ Each stage drops a marker under `.devloop/state/<slug>/` as its gate clears. If 
 (context limit, Ctrl-C, crash), **run the same command again** — it skips the completed stages and
 picks up where it stopped.
 
-One exception: a plain resume of an in-flight import must **omit** `--from`. Passing `--from` again
-always forces a full re-import through the front door.
+⚠️ One exception: a plain resume of an in-flight import must **omit** `--from`. Passing `--from`
+again always forces a full re-import through the front door.
 
 Whenever drive halts, it emits a single stop report naming what stopped, why, the next command to run,
 and the durable record on disk. A silent stop is the one thing it never does.
@@ -174,9 +174,9 @@ line to `.devloop/CONSTITUTION.md`:
 Process docs: keep
 ```
 
-Plain or `N.`-numbered, nothing else on the line. Both drive and ship detect it with one deterministic
-case-insensitive check — **prose variants are not honored**: a bulleted, bolded, or reworded version
-reads as absent and the archive default applies.
+⚠️ Plain or `N.`-numbered, nothing else on the line. Both drive and ship detect it with one
+deterministic case-insensitive check — **prose variants are not honored**: a bulleted, bolded, or
+reworded version reads as absent and the archive default applies.
 
 With the directive present, drive commits all of `specs/<slug>/*.md` (rather than `SPEC.md` alone) and
 ship leaves those docs in place. The resume markers under `.devloop/state/` are archived either way —
@@ -241,9 +241,9 @@ drive stops and names the command to accept it:
 mkdir -p .devloop/state && git hash-object specs/<slug>/IMPORT.md > .devloop/state/<slug>.import-ack
 ```
 
-Then re-run `/devloop:drive <feature>` — **without** `--from`, which would re-import the source and
-invalidate the acknowledgment you just wrote. The acknowledgment is keyed to the file's exact content, so any
-re-import or re-spec that changes it makes the gate stop again.
+⚠️ Then re-run `/devloop:drive <feature>` — **without** `--from`, which would re-import the source
+and invalidate the acknowledgment you just wrote. The acknowledgment is keyed to the file's exact
+content, so any re-import or re-spec that changes it makes the gate stop again.
 
 ### Bug assessment stop
 

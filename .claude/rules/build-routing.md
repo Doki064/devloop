@@ -4,7 +4,7 @@ Dev tooling for **building devloop itself**, not a product feature. Route each t
 role + effort that reliably completes it; the model/effort **pin is deterministic once dispatched** —
 *whether* to delegate is the judgment this doc guides.
 
-> Separate from devloop's *product* model-routing (Phase 5, `docs/ARCHITECTURE.md`) — this lives in
+> Separate from devloop's *product* model-routing (Phase 5, dev-local `.claude/PHASES.local.md`) — this lives in
 > `.claude/` + `docs/methodology/` and ships with nothing.
 
 ## The decision rule (do / don't delegate)

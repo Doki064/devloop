@@ -78,6 +78,84 @@ function gitCommittedMarkers(cwd) {
   }
 }
 
+// rewrittenTddHistory (Phase-4.5 slice C): advisory guard for a mid-implement TDD RED/GREEN pair
+// destroyed by history rework (a squash/fold that drops the test(<scope>) commit). Mirrors
+// tdd-gate's PLAN lookup (hooks/scripts/tdd-gate.mjs:52-61) but reversed (PLAN -> commits, not
+// commit -> PLAN) and repo-wide-swept via the passed-in `cwd` (join(cwd, 'specs') — a literal
+// readdirSync('specs') copy would read the wrong repo under test).
+//
+// Known limitation classes (accepted, advisory severity only):
+//   - range class (BOTH directions): the unbounded `git log` false-alarms when a post-ship-
+//     squashed old feature's surviving feat(<scope>) meets a new cycle's unique tdd token (the old
+//     PLAN is archived, so the sweep no longer sees it), and misses when a surviving prior-cycle
+//     test(<scope>) suppresses the fire on a re-drive whose new RED was squashed. Same root, same
+//     fix as tdd-gate.mjs:11-14 + agents/verifier.md:15's own recorded direction: DEFERRED(Phase 5)
+//     baseRef marker.
+//   - miss class: a shared scope token (within one PLAN or across PLANs) is "ambiguous, not
+//     evaluated" — exactly tdd-gate's own allow — so a destroyed pair under a shared token is
+//     invisible here; verify's 2b hard-fail remains the net.
+function computeRewrittenTddHistory(cwd, slug) {
+  if (!exists(join(cwd, '.devloop', 'state', slug, 'plan.done'))) return [];
+
+  let scannedPlan;
+  try {
+    scannedPlan = fs.readFileSync(join(cwd, 'specs', slug, 'PLAN.md'), 'utf8');
+  } catch {
+    return [];
+  }
+  const scannedLines = scannedPlan.split('\n');
+  if (!scannedLines.some((l) => l.includes('[tdd]'))) return [];
+
+  // Candidate scope tokens: [tdd]-tagged lines in the SCANNED plan only. Charset rule reversed from
+  // tdd-gate.mjs:42 (there applied to the commit subject): a PLAN scope token outside
+  // [A-Za-z0-9_-]+ contributes nothing.
+  const candidates = [];
+  for (const line of scannedLines) {
+    if (!line.includes('[tdd]')) continue;
+    const m = line.match(/scope=`([^`]*)`/);
+    if (m && /^[A-Za-z0-9_-]+$/.test(m[1])) candidates.push(m[1]);
+  }
+
+  // Repo-wide sweep, same algorithm as tdd-gate.mjs:52-61, cwd-parameterized.
+  let dirs = [];
+  try { dirs = fs.readdirSync(join(cwd, 'specs'), { withFileTypes: true }); } catch { dirs = []; }
+  const planBySlug = new Map();
+  for (const d of dirs) {
+    if (!d.isDirectory()) continue;
+    try { planBySlug.set(d.name, fs.readFileSync(join(cwd, 'specs', d.name, 'PLAN.md'), 'utf8')); } catch { /* no PLAN.md in this slug dir */ }
+  }
+
+  let log = '';
+  try { log = execFileSync('git', ['log', '--format=%s'], { cwd, encoding: 'utf8', stdio: GIT_STDIO }); } catch { log = ''; }
+  const subjects = log.split('\n'); // newest-first (git log default order)
+
+  const offending = [];
+  for (const scope of candidates) {
+    const needle = 'scope=`' + scope + '`';
+    const hits = [];
+    for (const [planSlug, content] of planBySlug) {
+      for (const line of content.split('\n')) {
+        if (line.includes(needle)) hits.push({ slug: planSlug, line });
+      }
+    }
+    if (hits.length !== 1) continue; // multiple/absent hits -> ambiguous, not evaluated (round-3/4)
+    if (!hits[0].line.includes('[tdd]')) continue; // a standard task legitimately commits feat(<scope>)
+    if (hits[0].slug !== slug) continue; // unique hit belongs to a SIBLING slug -> its business, not ours
+
+    // Positional newest-first check (NOT tdd-gate's existence-only RED check, which never needed
+    // ordering because the feat isn't committed yet at hook time): fires when the newest
+    // feat(<scope>) has no test(<scope>) OLDER than it (an older commit sits at a HIGHER index in
+    // this newest-first list).
+    const featRe = new RegExp('^feat\\(' + scope + '\\):');
+    const testRe = new RegExp('^test\\(' + scope + '\\):');
+    const featIdx = subjects.findIndex((s) => featRe.test(s));
+    if (featIdx === -1) continue; // no feat commit yet -> mid-implement, nothing to rewrite
+    const hasOlderTest = subjects.some((s, i) => i > featIdx && testRe.test(s));
+    if (!hasOlderTest) offending.push(scope);
+  }
+  return offending;
+}
+
 export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'attended' } = {}) {
   // Two homes, deliberately: committed feature docs live under `specs/<slug>/`, machine state (the
   // `.done` markers) under gitignored `.devloop/state/<slug>/`. Never collapse these back into one dir.
@@ -141,6 +219,16 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
     staleLearnDocs = [];
   }
 
+  // rewrittenTddHistory: advisory only, same rule as staleLearnDocs above — must NEVER escalate to
+  // BLOCK. The whole helper sits in its own try/catch degrading to [] (doctorScan has no outer
+  // catch); a present-but-throwing computeRewrittenTddHistory() degrades the same as no trigger.
+  let rewrittenTddHistory = [];
+  try {
+    rewrittenTddHistory = computeRewrittenTddHistory(cwd, slug);
+  } catch {
+    rewrittenTddHistory = [];
+  }
+
   // The pointer is stale only when the slug has NEITHER home: no `specs/<slug>/` committed docs AND no
   // `.devloop/state/<slug>/` markers. Testing `specs/` alone would call a LIVE pre-spec resume stale —
   // the first marker write creates `.devloop/state/<slug>/`, while `specs/<slug>/` only appears once
@@ -193,12 +281,13 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
     (mode === 'attended' && committedMarkers.length > 0) ||
     stalePointer ||
     intentViolationsInAttended ||
-    staleLearnDocs.length > 0
+    staleLearnDocs.length > 0 ||
+    rewrittenTddHistory.length > 0
   ) {
     // attended: named remedy is fix INTENT.md per the printed violations, or delete the front-end trio
     // (INTENT.md/RESEARCH.md/ASSUMPTIONS.md) to restart the front door — never doctor-fixable itself.
-    // staleLearnDocs is deliberately in this branch only, in BOTH modes — see the comment above where
-    // it's computed; never let it join the BLOCK condition above.
+    // staleLearnDocs and rewrittenTddHistory are deliberately in this branch only, in BOTH modes —
+    // see the comments above where each is computed; never let either join the BLOCK condition above.
     verdict = 'ISSUES';
   }
 
@@ -210,6 +299,7 @@ export function doctorScan(slug, { fix = false, cwd = process.cwd(), mode = 'att
     committedMarkers,
     intentLintViolations,
     staleLearnDocs,
+    rewrittenTddHistory,
     fixed,
     verdict,
   };

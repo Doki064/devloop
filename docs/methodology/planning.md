@@ -104,6 +104,9 @@ sails past; only a run where the system's own state produces the signal exposes 
   - "Additive" folds break guards too: a fold that only *added* sections still broke its own worked
     example and left a safety claim unenforced. Self-review missed it twice; only a fresh pass caught
     it.
+  - A fold that **reverses or drops** a mechanism owes an immediate enumeration sweep of the doc for
+    every mention of the dropped mechanism — a stale bullet elsewhere still asserting the old design
+    is the commonest residue (a whole review round's only blocker has been exactly this).
 - **Fresh means a NEW agent, not the same reviewer resumed — a reviewer that authored a suggestion
   is no longer independent.** Resuming one reviewer across many rounds (SendMessage) keeps its context
   cheaply, but once it has *proposed* fixes it re-reads and ratifies its own wording.

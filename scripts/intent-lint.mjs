@@ -24,6 +24,12 @@
 //     PLAN.md — byte-loose like the Q-join). At stage=plan, NOT stage=spec: a decision may legitimately
 //     surface only at plan altitude, so a spec-seam check would false-fail; plan is the last mechanical
 //     gate before implement. No dup-D-N rule (dup-tolerant set — same asymmetry as the no-dup-Q rule).
+//   • the stage=plan T-id continuity rules (Phase 4.5 addendum): in-file checks that always run
+//     (duplicate live T-ids, a live id also retired, dangling deps=[], and ## Retired tasks' typo-proof
+//     heading + section-scoped machine-token ban), plus fail-open snap-diff checks against
+//     `.devloop/state/<slug>.plan.snap` (the last PLAN.md that passed this lint) — rebind, scope-anchor
+//     removal, unretired drop, retired-ledger erasure, and the high-water-mark rule for new ids. A
+//     missing/unreadable/zero-task snap skips the snap-diff checks silently (nothing to diff against).
 // SOURCE PARSE: a RESEARCH finding's source is the segment after the LINE's LAST ` — ` (answer prose may
 // contain interior spaced em dashes — use lastIndexOf/split().pop(), never split()[1]). The ASSUMPTIONS
 // basis rule keeps its FIRST-split semantics (pre-existing, documented, unchanged).
@@ -43,7 +49,7 @@
 // requires the file(s) it reads (research→RESEARCH, spec→SPEC, plan→PLAN+SPEC), an absent file is a
 // `missing file` violation.
 import fs from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const CATEGORIES = ['goal', 'scope', 'success-criteria', 'constraints', 'integration-surface', 'edge/failure'];
@@ -116,6 +122,47 @@ function specAcIds(specText) {
   }
   return ids;
 }
+
+// ---- T-id continuity (Phase 4.5 addendum, stage=plan only) ----
+
+// Bolded live tasks from a `## Tasks` section (already section()-sliced): id (`T<N>`), scope
+// (backticked token or null), and deps — parsed from THIS bullet line only (a wrapped continuation
+// line carries no further scope=/deps=/covers= tokens of its own, byte fact: multi-line tasks are
+// real). deps=[...] is comma-split/trimmed/filtered to `/^T\d+$/` (mirrors the covers= idiom below;
+// an empty `deps=[]` yields `[]`, not a stray empty-string element).
+function parseTasks(taskLines) {
+  const tasks = [];
+  for (const line of taskLines) {
+    const m = line.match(/^\s*-\s+\*\*T(\d+)\*\*/);
+    if (!m) continue;
+    const scopeM = line.match(/scope=`([^`]*)`/);
+    const depsM = line.match(/deps=\[([^\]]*)\]/);
+    const deps = depsM ? depsM[1].split(',').map((s) => s.trim()).filter((s) => /^T\d+$/.test(s)) : [];
+    tasks.push({ id: `T${m[1]}`, scope: scopeM ? scopeM[1] : null, deps });
+  }
+  return tasks;
+}
+
+// `(was T<N>)` retirement notes ANYWHERE in the file — section-placement-agnostic (P-T8(ii) below
+// checks placement separately; P-T2/P-T6 read retired ids regardless of where they landed).
+function parseRetiredIds(lines) {
+  const ids = [];
+  for (const line of lines) {
+    const m = line.match(/^\s*-\s+\(was T(\d+)\)/);
+    if (m) ids.push(`T${m[1]}`);
+  }
+  return ids;
+}
+
+// P-T8(iii)'s machine-token ban: description-only (never quotes the matched substring — a verbatim
+// quote could be pasted back into the ledger, R4).
+const RETIRED_BAN = [
+  { test: (l) => l.includes('scope=`'), desc: 'a backticked scope token' },
+  { test: (l) => l.includes('covers=['), desc: 'a covers=[ ] list' },
+  { test: (l) => l.includes('deps=['), desc: 'a deps=[ ] list' },
+  { test: (l) => /\*\*T\d+\*\*/.test(l), desc: 'a bolded T-id' },
+  { test: (l) => /D\d+(?!\d)/.test(l), desc: 'a D-id token' }, // boundary-less, matches e.g. "SCHED3"
+];
 
 // Returns the violations array (empty = clean). The missing-INTENT case is distinguishable: a single
 // violation whose message contains `missing file`.
@@ -394,50 +441,189 @@ export function lint(intentPath, stage) {
     const specText = tryRead(specPath);
     if (planText === null) violations.push(`${planPath}: missing file`);
     if (specText === null) violations.push(`${specPath}: missing file`);
-    if (planText !== null && specText !== null) {
-      const specAcs = new Set(specAcIds(specText));
+
+    if (planText !== null) {
       const planLines = planText.split(/\r?\n/);
 
-      // Every `covers=[AC-1, AC-2]` id across all tasks (tolerant of interior whitespace).
-      const covered = new Set();
-      for (const line of planLines) {
-        const m = line.match(/covers=\[([^\]]*)\]/);
+      // ---- T-id continuity (Phase 4.5 addendum) — in-file checks P-T1/P-T2/P-T3/P-T8, ALWAYS run
+      // within this stage=plan branch (unconditional on the snap below), and never outside it: doctor
+      // calls lint() stage-less, so a leak here would BLOCK every auto resume (intentViolationsInAuto).
+      const tidTasks = parseTasks(section(planLines, '## Tasks') || []);
+      const tidLiveIds = new Set(tidTasks.map((t) => t.id));
+      const tidRetiredIds = parseRetiredIds(planLines);
+      const tidRetiredSet = new Set(tidRetiredIds);
+
+      // P-T1: duplicate bolded T<N> among live tasks.
+      const tidIdCounts = new Map();
+      for (const t of tidTasks) tidIdCounts.set(t.id, (tidIdCounts.get(t.id) || 0) + 1);
+      for (const [id, count] of tidIdCounts) {
+        if (count > 1) violations.push(`PLAN.md: ${id} is duplicated among live tasks in ## Tasks`);
+      }
+
+      // P-T2: a live id also appears as (was T<N>) — retirement is terminal, no legal un-retire (a
+      // purely within-file contradiction, so this check needs no snap).
+      for (const id of tidRetiredSet) {
+        if (tidLiveIds.has(id)) {
+          violations.push(`PLAN.md: ${id} is retired and may not return — retirement is terminal; keep the ledger line and re-plan the work under a fresh id above the high-water mark`);
+        }
+      }
+
+      // P-T3: every deps id resolves to a live bolded task.
+      for (const t of tidTasks) {
+        for (const depId of t.deps) {
+          if (!tidLiveIds.has(depId)) {
+            violations.push(`PLAN.md: ${t.id}'s deps=[] cites ${depId} which is not a live task — fix the dependency or drop it`);
+          }
+        }
+      }
+
+      // P-T8: typo-proof `## Retired tasks` heading + section-scoped machine-token ban (both halves of
+      // the rule-15 idiom: at-most-one AND byte-exact — section() reads only the FIRST block, so a
+      // duplicate heading would otherwise escape the ban scan below).
+      const isRetiredHeading = (l) => /^## Retired/i.test(l.trim());
+      const tidRetiredHeadings = planLines.filter(isRetiredHeading);
+      if (tidRetiredHeadings.length > 1) {
+        violations.push(`PLAN.md: ${tidRetiredHeadings.length} headings starting '## Retired' found — at most one allowed`);
+      }
+      for (const heading of tidRetiredHeadings) {
+        if (heading.trim() !== '## Retired tasks') {
+          violations.push(`PLAN.md: malformed Retired-tasks heading '${heading.trim()}' — must be exactly '## Retired tasks'`);
+        }
+      }
+      // Every `(was T<N>)` line anywhere must sit inside the byte-exact `## Retired tasks` section.
+      const tidRetiredIdx = planLines.findIndex((l) => l.trim() === '## Retired tasks');
+      let tidRetiredEnd = planLines.length;
+      if (tidRetiredIdx !== -1) {
+        for (let i = tidRetiredIdx + 1; i < planLines.length; i++) {
+          if (/^##\s/.test(planLines[i])) { tidRetiredEnd = i; break; }
+        }
+      }
+      for (let i = 0; i < planLines.length; i++) {
+        const m = planLines[i].match(/^\s*-\s+\(was T(\d+)\)/);
         if (!m) continue;
-        for (const raw of m[1].split(',')) {
-          const id = raw.trim();
-          if (/^AC-\d+$/.test(id)) covered.add(id);
+        const inSection = tidRetiredIdx !== -1 && i > tidRetiredIdx && i < tidRetiredEnd;
+        if (!inSection) {
+          violations.push(`PLAN.md: T${m[1]} retirement note found outside ## Retired tasks — move it inside the ledger section`);
+        }
+      }
+      // EVERY line of the byte-exact `## Retired tasks` section (heading to next `## ` or EOF) — not
+      // just `(was T<N>)` lines, else a wrapped entry's continuation line would smuggle a token past
+      // the ban — carries none of the five banned tokens.
+      const tidRetiredSection = section(planLines, '## Retired tasks');
+      if (tidRetiredSection) {
+        for (const line of tidRetiredSection) {
+          for (const { test, desc } of RETIRED_BAN) {
+            if (test(line)) {
+              violations.push(`PLAN.md: ## Retired tasks line contains ${desc} — describe retirement in plain prose, not machine tokens`);
+            }
+          }
         }
       }
 
-      // ACs explicitly parked under ## Coverage gaps (an accepted, recorded non-mapping).
-      const gaps = new Set();
-      for (const line of section(planLines, '## Coverage gaps') || []) {
-        for (const m of line.matchAll(/\bAC-(\d+)\b/g)) gaps.add(`AC-${m[1]}`);
-      }
+      // ---- Snap-diff checks (fail-open): `.devloop/state/<slug>.plan.snap` holds the last PLAN.md
+      // that passed this same lint. Missing/unreadable/zero-task snap -> skip ALL of P-T0/P-T4/P-T4b/
+      // P-T5/P-T6/P-T7 silently (nothing to diff against) — mirrors doctor-scan.mjs's fail-open style.
+      const tidSnapPath = join(dir, '..', '..', '.devloop', 'state', `${basename(dir)}.plan.snap`);
+      const tidSnapText = tryRead(tidSnapPath);
+      if (tidSnapText !== null) {
+        const tidSnapLines = tidSnapText.split(/\r?\n/);
+        const tidSnapTasks = parseTasks(section(tidSnapLines, '## Tasks') || []);
+        if (tidSnapTasks.length > 0) {
+          const oldLiveIds = new Set(tidSnapTasks.map((t) => t.id));
+          const oldScopeById = new Map(tidSnapTasks.map((t) => [t.id, t.scope]));
+          const oldRetiredSet = new Set(parseRetiredIds(tidSnapLines));
+          const oldNums = [...oldLiveIds, ...oldRetiredSet].map((id) => Number(id.slice(1)));
+          const maxOldNum = Math.max(...oldNums);
 
-      // coverage: every SPEC AC appears in some task's covers=[] or is parked under ## Coverage gaps.
-      for (const acid of specAcs) {
-        if (!covered.has(acid) && !gaps.has(acid)) {
-          violations.push(`PLAN.md: ${acid} is uncovered — in no task's covers=[] and not under ## Coverage gaps`);
+          if (tidTasks.length === 0) {
+            // P-T0: aggregate zero-live guard — skips P-T4..P-T7 below.
+            violations.push(`PLAN.md: all tasks dropped (0 live tasks) but the prior plan had ${tidSnapTasks.length} — restore surviving tasks or retire them under ## Retired tasks`);
+          } else {
+            // P-T4 / P-T4b: rebind (scope changed under the same id) + anchor removal (scope dropped
+            // under the same id; the reverse — gaining a scope — is legal).
+            for (const t of tidTasks) {
+              if (!oldLiveIds.has(t.id)) continue;
+              const oldScope = oldScopeById.get(t.id);
+              if (oldScope !== null && t.scope !== null && oldScope !== t.scope) {
+                violations.push(`PLAN.md: ${t.id} rebound: scope was \`${oldScope}\` in the prior plan, now \`${t.scope}\` — restore the scope or retire ${t.id} and mint a new id`);
+              } else if (oldScope !== null && t.scope === null) {
+                violations.push(`PLAN.md: ${t.id} lost its scope (was \`${oldScope}\`) — keep the token or retire ${t.id} and mint anew`);
+              }
+            }
+
+            // P-T5: unretired drop — live in the prior plan, neither live nor retired now.
+            for (const id of oldLiveIds) {
+              if (!tidLiveIds.has(id) && !tidRetiredSet.has(id)) {
+                const oldScope = oldScopeById.get(id);
+                const scopeClause = oldScope !== null ? ` (scope \`${oldScope}\`)` : '';
+                violations.push(`PLAN.md: ${id}${scopeClause} dropped without retirement — restore it, or retire it under ## Retired tasks and re-cover its ACs in another task or park them under ## Coverage gaps (retiring alone leaves the coverage rule firing, R5-N3)`);
+              }
+            }
+
+            // P-T6: ledger erasure — the retired ledger is append-only; a prior entry may never vanish.
+            for (const id of oldRetiredSet) {
+              if (!tidRetiredSet.has(id)) {
+                violations.push(`PLAN.md: retired entry (was ${id}) vanished from ## Retired tasks — the ledger is append-only; restore the line`);
+              }
+            }
+
+            // P-T7: high-water mark — a genuinely new id (not live or retired in the prior plan) must
+            // exceed the highest id ever used (live or retired).
+            for (const t of tidTasks) {
+              if (oldLiveIds.has(t.id) || oldRetiredSet.has(t.id)) continue;
+              const num = Number(t.id.slice(1));
+              if (num <= maxOldNum) {
+                violations.push(`PLAN.md: new task ${t.id} is at/below the prior high-water mark T${maxOldNum} — number new tasks from T${maxOldNum + 1}`);
+              }
+            }
+          }
         }
       }
 
-      // dangling-covers: every covers=[] id exists as a bolded AC in SPEC ## Acceptance criteria.
-      for (const acid of covered) {
-        if (!specAcs.has(acid)) {
-          violations.push(`PLAN.md: covers= cites ${acid} not in SPEC ## Acceptance criteria`);
-        }
-      }
+      if (specText !== null) {
+        const specAcs = new Set(specAcIds(specText));
 
-      // D-join: every INTENT ## Decisions D-N must appear as a token in SPEC.md OR PLAN.md. Byte-loose
-      // like the terminal Q-join (anywhere in either file counts; the semantic half lives in DoD prose).
-      // `## Decisions` is optional — absent → no D-N to join → clean. No dup-D-N rule (dup-tolerant set).
-      const decisionLines = (section(lines, '## Decisions') || []).filter((l) => /^\s*-\s+\*\*D\d+\*\*/.test(l));
-      for (const line of decisionLines) {
-        const did = `D${line.match(/\*\*D(\d+)\*\*/)[1]}`;
-        const token = new RegExp(`${did}(?!\\d)`);
-        if (!token.test(specText) && !token.test(planText)) {
-          violations.push(`PLAN.md: ${did} decision appears as a token in neither SPEC.md nor PLAN.md`);
+        // Every `covers=[AC-1, AC-2]` id across all tasks (tolerant of interior whitespace).
+        const covered = new Set();
+        for (const line of planLines) {
+          const m = line.match(/covers=\[([^\]]*)\]/);
+          if (!m) continue;
+          for (const raw of m[1].split(',')) {
+            const id = raw.trim();
+            if (/^AC-\d+$/.test(id)) covered.add(id);
+          }
+        }
+
+        // ACs explicitly parked under ## Coverage gaps (an accepted, recorded non-mapping).
+        const gaps = new Set();
+        for (const line of section(planLines, '## Coverage gaps') || []) {
+          for (const m of line.matchAll(/\bAC-(\d+)\b/g)) gaps.add(`AC-${m[1]}`);
+        }
+
+        // coverage: every SPEC AC appears in some task's covers=[] or is parked under ## Coverage gaps.
+        for (const acid of specAcs) {
+          if (!covered.has(acid) && !gaps.has(acid)) {
+            violations.push(`PLAN.md: ${acid} is uncovered — in no task's covers=[] and not under ## Coverage gaps`);
+          }
+        }
+
+        // dangling-covers: every covers=[] id exists as a bolded AC in SPEC ## Acceptance criteria.
+        for (const acid of covered) {
+          if (!specAcs.has(acid)) {
+            violations.push(`PLAN.md: covers= cites ${acid} not in SPEC ## Acceptance criteria`);
+          }
+        }
+
+        // D-join: every INTENT ## Decisions D-N must appear as a token in SPEC.md OR PLAN.md. Byte-loose
+        // like the terminal Q-join (anywhere in either file counts; the semantic half lives in DoD prose).
+        // `## Decisions` is optional — absent → no D-N to join → clean. No dup-D-N rule (dup-tolerant set).
+        const decisionLines = (section(lines, '## Decisions') || []).filter((l) => /^\s*-\s+\*\*D\d+\*\*/.test(l));
+        for (const line of decisionLines) {
+          const did = `D${line.match(/\*\*D(\d+)\*\*/)[1]}`;
+          const token = new RegExp(`${did}(?!\\d)`);
+          if (!token.test(specText) && !token.test(planText)) {
+            violations.push(`PLAN.md: ${did} decision appears as a token in neither SPEC.md nor PLAN.md`);
+          }
         }
       }
     }

@@ -65,7 +65,7 @@ Auto-detect is **greenfield-vs-brownfield only**. Stack/config/test-command dete
 ## Disk layout
 - **Naming.** UPPERCASE artifact names (ROADMAP/CONSTITUTION/SPEC/PLAN/INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS.md); CLAUDE.md/README.md fixed; hidden markers lowercase.
 - **Placement.** HYBRID metadata (human docs under `specs/<slug>/`, at the repo root; machine state under gitignored `.devloop/state/`). SEPARATE `CONSTITUTION.md`, CLAUDE.md points to it.
-- **`.devloop/` namespace.** `.devloop/` is devloop's committed namespace (the Spec Kit `.specify/` analogue): `.devloop/ROADMAP.md` and `.devloop/CONSTITUTION.md` are committed durables; everything else under `.devloop/` — `state/` (flat one-shots + per-slug `<slug>/<stage>.done` marker dirs) and `archive/` — is gitignored machine state.
+- **`.devloop/` namespace.** `.devloop/` is devloop's committed namespace (the Spec Kit `.specify/` analogue): `.devloop/ROADMAP.md` and `.devloop/CONSTITUTION.md` are committed durables; everything else under `.devloop/` — `state/` (flat one-shots, per-slug `<slug>/<stage>.done` marker dirs, `<slug>.plan.snap` lint-baseline snapshots) and `archive/` — is gitignored machine state.
 
 **Plugin repo** (will also carry per-project artifacts — dogfooding):
 ```
@@ -76,7 +76,7 @@ agents/ planner|implementer|verifier|doctor|reviewer.md + researcher.md (Phase 3
 hooks/ hooks.json + scripts/ (tdd-gate, heal-guard; Phase 5 adds readonly-paths + invariant hooks)
 scripts/ deterministic gate checks + tests (atomic-write, doctor-scan, replan-decision, intent-lint, roadmap-lint, learn-stale)
 ```
-**Per-target-project:** `CLAUDE.md · src/+tests/ · docs/ · .devloop/ROADMAP.md (lean index: slug·status·goal·risk·depends[]·Boundary) · .devloop/CONSTITUTION.md · .devloop/state/ (active, heal-active, one-shots, <slug>/<stage>.done — gitignored) · .devloop/archive/ (gitignored) · specs/<slug>/ (SPEC/IMPORT durable · PLAN · INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS ephemeral, no <stage>.done)`
+**Per-target-project:** `CLAUDE.md · src/+tests/ · docs/ · .devloop/ROADMAP.md (lean index: slug·status·goal·risk·depends[]·Boundary) · .devloop/CONSTITUTION.md · .devloop/state/ (active, heal-active, one-shots, <slug>/<stage>.done, <slug>.plan.snap — gitignored) · .devloop/archive/ (gitignored) · specs/<slug>/ (SPEC/IMPORT durable · PLAN · INTENT/RESEARCH/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS ephemeral, no <stage>.done)`
 
 Durability: DURABLE (accumulates) = SPEC + IMPORT + ROADMAP + CONSTITUTION. EPHEMERAL (archive on ship) = INTENT/RESEARCH/PLAN/VERIFY/REVIEW/PROGRESS/ASSUMPTIONS. DERIVED (regen) = PROGRESS, trace matrix. Every project (devloop included) has CLAUDE.md → docs/ created on-demand per prune test.
 

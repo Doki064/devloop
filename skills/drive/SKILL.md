@@ -121,9 +121,12 @@ orphaned marker, clears a stale pointer — it **preserves** a dirty tree, never
 **other than `ship.done`** exists (the pre-resume-doctor condition above, with `ship.done` carved
 out: a shipped feature entering a **revision cycle** has that marker and nothing else, and it earns
 a fresh budget exactly like a never-driven feature) — `rm -f .devloop/state/<slug>.heal-replan
-.devloop/state/<slug>.plan-replan`: a new drive of this feature earns a full heal-escalation budget and a
-full plan-only re-plan budget. Both one-shots (written by **Heal escalation** and **return site 3**
-below) live under `.devloop/state/`, so they **survive a resume** but never a fresh run.
+.devloop/state/<slug>.plan-replan .devloop/state/<slug>.plan.snap`: a new drive of this feature earns a
+full heal-escalation budget, a full plan-only re-plan budget, and a fresh T-id continuity baseline (no
+snap to diff against, so the next plan gate's snap-diff checks skip silently until a lint-passing
+plan lands again). The two one-shots (written by **Heal escalation** and **return site 3** below) and
+the snap (written by the plan gate's cp-on-PASS, step 4 sub-step 1 below) all live under
+`.devloop/state/`, so they **survive a resume** but never a fresh run.
 
 **Import runs (`--from`) — guard the source, then branch first.** When `--from` is set (a fresh
 import or a re-import alike), **guard the source path first** — `[ -r <path> ]`; missing or
@@ -208,6 +211,9 @@ Any required upstream artifact missing while its `.done` marker is present → *
 resume state: <file> is missing but <stage>.done is present. Delete .devloop/state/<slug>/<stage>.done to
 force a clean re-run` (the pre-resume doctor above normally repairs this by deleting the orphaned marker — this
 is a cheap secondary guard for the case doctor was unavailable or degraded). Do not guess; do not proceed.
+When the missing artifact is PLAN.md, the stop report also names `rm -f
+.devloop/state/<slug>.plan.snap` — the re-run replans from scratch, and the next plan gate would
+otherwise diff it against the stale snap.
 
 0a. **discuss** — invoke the `discuss` skill (Skill tool) with the feature name, plus the `--from`
     path when set (discuss Reads the file itself — never inline its content into the invocation). A
@@ -398,20 +404,39 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
       negative ASSUMPTIONS entries (`agents/reviewer.md`), not drive. Proceed to plan.
 
 3. **plan** — invoke the `plan` skill (Skill tool) with the feature name. **REGATE first (return
-   site 1 of 5):** if the invocation surfaces a `REGATE spec-invalidating: …` line instead of a plan
+   site 1 of 6):** if the invocation surfaces a `REGATE spec-invalidating: …` line instead of a plan
    (a first planner run can find the SPEC wrong before writing anything), route to the **global
    re-gate** (below) *before* the existence gate — otherwise the missing PLAN.md would reach
    plan-verify as a confusing anomaly. (The planner never emits `plan-only` — a plan-tier problem
    folds into the plan it owns.) **Gate:** confirm `specs/<slug>/PLAN.md` exists. The planner's own
-   coverage-gap self-report is an early-exit hint; the **mechanical** plan gate is plan-verify (step 4).
+   coverage-gap self-report is an early-exit hint; the **mechanical** gate is step 4 sub-step 1's plan
+   gate (T-id lint, then plan-verify).
 
 4. **plan→implement seam** (the wiring this stage adds) — a **convergence-terminated re-plan loop**
    wrapping the mechanical plan-verify gate and the advisory plan-review. Track `prev_count = -1` as loop
    state. Each iteration:
-   1. **plan-verify** — `verify` skill with `stage=plan`, the mechanical coverage check. **This gates:**
-      an orphan-requirement / coverage BLOCK stops the run **before implement** — surface the BLOCK rows
-      and stop. Do **not** drop `plan.done` here (see the terminal below): a per-iteration drop on PASS
-      would let a *later* re-plan's coverage BLOCK be skipped on resume.
+   1. **plan gate** — the mechanical T-id continuity lint runs first (cheap, deterministic), then the
+      existing plan-verify coverage check runs unchanged.
+      - **Guard:** only when `specs/<slug>/INTENT.md` exists (the universal call-site idiom) —
+        INTENT-absent is the valid all-Clear skip: skip both the lint and the snapshot copy below.
+      - **Gate:** `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md
+        stage=plan`.
+        - exit 0 → `mkdir -p .devloop/state && cp specs/<slug>/PLAN.md
+          .devloop/state/<slug>.plan.snap` (the ONE write site for the snap — the last lint-passed
+          plan) → continue to plan-verify below.
+        - exit 1 → **bounded repair loop:** surface the violation lines, then re-invoke the `plan`
+          skill with a **`replan`** token plus the violation lines as the invocation discovery (the
+          same forwarding channel the plan-only route below reuses) and re-run this gate. **Bound:
+          one repair re-dispatch per step-4 iteration** — a second consecutive exit 1 → **stop** and
+          surface the violations (fail-closed, never loop on the unrepaired file). **REGATE arm (this
+          is return site 6 — it sits textually before site 2 below):** if the repair re-plan surfaces
+          `REGATE spec-invalidating: …` instead of a revised plan, route to the **global re-gate**
+          (below) exactly as return site 2 does — never re-run the gate on the unchanged file, never
+          bury the discovery under a lint report.
+      - **plan-verify** — `verify` skill with `stage=plan`, the mechanical coverage check. **This
+        gates:** an orphan-requirement / coverage BLOCK stops the run **before implement** — surface
+        the BLOCK rows and stop. Do **not** drop `plan.done` here (see the terminal below): a
+        per-iteration drop on PASS would let a *later* re-plan's coverage BLOCK be skipped on resume.
    2. **plan-review** — `review` skill with `target=plan`, advisory. The reviewer writes
       `specs/<slug>/REVIEW.md` and returns findings; **surface** the one-line findings (never a blocker).
    3. **Decide** — `node ${CLAUDE_PLUGIN_ROOT}/scripts/replan-decision.mjs specs/<slug>/REVIEW.md
@@ -419,7 +444,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
       bounds the loop structurally — no fixed cap):
       - `replan <count>` → set `prev_count = <count>`, invoke the `plan` skill with a **`replan`** token
         (the planner reads REVIEW.md and revises PLAN.md to resolve the findings). **REGATE (return
-        site 2 of 5):** if the re-plan surfaces `REGATE spec-invalidating: …` instead of a revised
+        site 2 of 6):** if the re-plan surfaces `REGATE spec-invalidating: …` instead of a revised
         plan, route **out of the loop** to the **global re-gate** (below) — do *not* loop back to
         plan-verify, which would re-verify the unchanged stale PLAN, PASS, and silently drop the
         discovery. Otherwise **loop back to sub-step 1** — the new plan is re-verified, so a
@@ -440,7 +465,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
    Any findings still present are advisory (surfaced + in REVIEW.md) — they never block the seam.
 
 5. **implement** — invoke the `implement` skill (Skill tool) with the feature name. **REGATE
-   (return site 3 of 5):** if the invocation surfaces a `REGATE <spec-invalidating|plan-only>: …`
+   (return site 3 of 6):** if the invocation surfaces a `REGATE <spec-invalidating|plan-only>: …`
    line, route **immediately** on the tier word — never fall through to verify first, which would only
    self-rescue via step 6a after a wasted verify cycle. `spec-invalidating` → the **global re-gate**
    (below); `plan-only` → the **plan-only route** (below), **at most once per contract version**,
@@ -488,7 +513,7 @@ is a cheap secondary guard for the case doctor was unavailable or degraded). Do 
        cannot reward-hack the reasoning-blind verifier by weakening a test.
     2. **Re-implement in heal-mode** — invoke the `implement` skill with a **`heal`** token. The
        implementer reads VERIFY.md's failing rows, fixes the code, and commits each fix as
-       `feat(<scope>)`. **If it returns stop-and-surface (return site 4 of 5)** — a heal-mode BLOCK
+       `feat(<scope>)`. **If it returns stop-and-surface (return site 4 of 6)** — a heal-mode BLOCK
        carries a `REGATE` line naming its tier: `plan-only` (e.g. a failing AC with **no committed
        test** — a coverage/plan gap it must not paper over) or `spec-invalidating` (the only
        possible fix is a test/SPEC change) — first disarm the guard (`rm -f .devloop/state/heal-active`,
@@ -579,6 +604,16 @@ contract version has been consumed." Identical lifecycle: written in return site
 arm (never by **Heal escalation**), survives a resume, reset by the global re-gate, the re-import
 re-entry, and the fresh-run reset.
 
+**Marker lifecycle — `.devloop/state/<slug>.plan.snap`.** Same machine-state posture, but its content is
+the last PLAN.md that passed the stage=plan lint, not a timestamp: written by the plan gate's
+cp-on-PASS (step 4 sub-step 1 above, the ONE write site), read only by the lint's snap-diff checks.
+**Kept**, not cleared, by the global re-gate, drive's re-import re-entry, and discuss's own re-import
+clear — continuity across a contract revision is wanted (implement may have committed against those
+ids). **Dropped** only by the fresh-run reset above, ship's archive sweep (both modes), and the
+inconsistent-resume recovery when PLAN.md itself is the missing artifact — the one-sentence rule:
+every re-gate/re-import list **keeps** the snap; only the fresh-run reset, ship's sweep, and that
+recovery path **drop** it.
+
 **Marker lifecycle — `.devloop/state/<slug>.import-ack`.** Same machine-state posture, but its content is a
 `git hash-object` of `specs/<slug>/IMPORT.md`, not a timestamp — so it self-invalidates instead of
 being cleared: written by step 2a's acknowledgment path, read only there, absent from **every** `rm`
@@ -597,14 +632,14 @@ interior ` — `):
    set can leave a stale one; markers only, never artifacts).
 2. **Re-plan:** invoke the `plan` skill with the **`replan`** token **plus the REGATE line's
    discovery text** (the planner's dual-source re-plan: REVIEW.md and/or the invocation discovery,
-   fail-closed on neither). **REGATE (return site 5 of 5):** this re-plan can itself discover the SPEC
+   fail-closed on neither). **REGATE (return site 5 of 6):** this re-plan can itself discover the SPEC
    is wrong and surface `REGATE spec-invalidating: …` instead of a revised plan → route to the
    **global re-gate** (below), exactly as return site 2 does. Do **not** fall through to sub-step 3,
    which would re-enter the step-4 seam against the stale PLAN and PASS on it.
 3. **Re-enter the step-4 seam loop** afresh (`prev_count = -1`) and continue forward from there —
    `plan.done` re-drops at that loop's terminal as normal.
 
-**Global re-gate** (from return sites 1–5 — any `REGATE spec-invalidating`). The contract itself is
+**Global re-gate** (from return sites 1–6 — any `REGATE spec-invalidating`). The contract itself is
 in doubt; fold the discovery back through the front door. Quote the REGATE line **verbatim** in every
 report (same prose rule as above):
 1. **Invalidate the stale markers:** `rm -f .devloop/state/<slug>/spec.done
@@ -680,8 +715,8 @@ halts, emit **one clearly-delimited final report**:
 - **The next command** — to resume or repair.
 - **The durable record** — the user can find later (the `.devloop/state/<slug>/*.done` markers already
   on disk, `specs/<slug>/VERIFY.md`, and any `.devloop/state/` state such as
-  `.devloop/state/<slug>.heal-replan`, `.devloop/state/<slug>.plan-replan`, or
-  `.devloop/state/<slug>.import-ack`).
+  `.devloop/state/<slug>.heal-replan`, `.devloop/state/<slug>.plan-replan`,
+  `.devloop/state/<slug>.plan.snap`, or `.devloop/state/<slug>.import-ack`).
 
 This report *is* drive's terminal response, so it is always surfaced — an unattended user learns the
 pipeline halted from it and can reconstruct it later from the durable record; no separate `STOPPED`

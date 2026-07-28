@@ -44,7 +44,17 @@ traceable to an AC?". Walk the diff/commits reasoning-blindly and record two fin
   cleanup are legitimate and expected — flag only genuinely unbacked behavior, and when unsure prefer
   a note over a claim (a false positive here wastes a human's attention at the PR).
 
-`stage=plan` writes neither section (no implementation exists to trace).
+`stage=plan` writes neither section (no implementation exists to trace). Its Trace matrix evidence is
+the covering task id(s), never a test path or commit sha — the header row below is the same fixed
+shape shown in the Trace matrix above, unchanged by stage:
+
+```markdown
+| AC | check (test path / command) | result | evidence (output snippet / commit sha) |
+|------|------------------------------|--------|-----------------------------------------|
+| AC-3 | — | PASS | T2 (scope=`config`) |
+```
+
+(the `scope=` parenthetical is omitted when the task has none — scope-less tasks exist).
 
 **Definition of Done:**
 - [ ] Every SPEC `AC-N` has a row with a concrete result and evidence (`MANUAL` for `manual` ACs).

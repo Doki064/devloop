@@ -88,7 +88,8 @@ tasks, and a task may cover several ACs — aggregate the derived checks per AC 
 
 **`stage=plan`** (goal-backward coverage only, no test run): every SPEC `AC-N` must appear in some
 task's `covers=`. One row per AC → covering task(s) → mapped/unmapped; **evidence = the covering
-`T-id`(s)** so no PASS row is empty. No commit or test checks.
+`T-id`(s), each with its `scope=` token when the task has one** (scope-less tasks exist — cite the id
+alone) so no PASS row is empty. No commit or test checks.
 
 ## Write VERIFY.md
 

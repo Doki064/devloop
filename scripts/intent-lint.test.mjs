@@ -804,6 +804,372 @@ check('stage=plan D-join: duplicate D1 entries both joined -> clean (no dup-D ru
   assert.deepStrictEqual(runTrio({ intent, spec, plan: COVER_PLAN }, 'plan'), []);
 });
 
+// ============================================================================
+// stage=plan: T-id continuity (Phase 4.5 addendum) — in-file (P-T1/P-T2/P-T3/P-T8) checks always
+// run; snap-diff (P-T0/P-T4/P-T4b/P-T5/P-T6/P-T7) checks are fail-open against
+// `.devloop/state/<slug>.plan.snap`. The snap path formula (`join(dir, '..', '..', '.devloop',
+// 'state', basename(dir) + '.plan.snap')`) escapes ABOVE a flat mkwork() dir, so these cases build a
+// NESTED `<tmp>/specs/<slug>/` + `<tmp>/.devloop/state/` layout, everything inside one mkdtemp root.
+// ============================================================================
+
+const TID_SLUG = 'feature';
+const TID_SPEC = '# Spec: feature\n\n## Acceptance criteria\n- **AC-1** [truth]: WHEN x THE SYSTEM SHALL y\n';
+
+// `extra` (e.g. a `## Retired tasks` block) is spliced between `## Tasks` and `## Complexity
+// tracking`. AC-1 is always parked under `## Coverage gaps` too, so none of these fixtures ever
+// trip the (unrelated) coverage rule regardless of whether a task's own covers=[] also cites it.
+function tidPlan(tasksBlock, extra = '') {
+  return `# Plan: feature\n\n## Tasks\n${tasksBlock}\n${extra}## Complexity tracking\n<none>\n\n`
+    + '## Coverage gaps\n- AC-1: not the focus of this fixture\n';
+}
+
+// Builds <tmp>/specs/<slug>/{INTENT,SPEC,PLAN}.md + <tmp>/.devloop/state/, optionally seeding
+// `<slug>.plan.snap`, runs lint(stage=plan), and cleans up. `snap: null` (default) = no snap file.
+function tidRun({ plan, spec = TID_SPEC, snap = null }) {
+  const root = mkwork();
+  try {
+    const specDir = join(root, 'specs', TID_SLUG);
+    const stateDir = join(root, '.devloop', 'state');
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(join(specDir, 'INTENT.md'), PLAN_INTENT);
+    fs.writeFileSync(join(specDir, 'SPEC.md'), spec);
+    fs.writeFileSync(join(specDir, 'PLAN.md'), plan);
+    if (snap !== null) fs.writeFileSync(join(stateDir, `${TID_SLUG}.plan.snap`), snap);
+    return lint(join(specDir, 'INTENT.md'), 'plan');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// Same layout, but the snap PATH is a directory, not a file — simulates an unreadable snap
+// (readFileSync throws EISDIR) without relying on platform-specific chmod semantics.
+function tidRunUnreadableSnap({ plan, spec = TID_SPEC }) {
+  const root = mkwork();
+  try {
+    const specDir = join(root, 'specs', TID_SLUG);
+    const stateDir = join(root, '.devloop', 'state');
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(join(stateDir, `${TID_SLUG}.plan.snap`), { recursive: true });
+    fs.writeFileSync(join(specDir, 'INTENT.md'), PLAN_INTENT);
+    fs.writeFileSync(join(specDir, 'SPEC.md'), spec);
+    fs.writeFileSync(join(specDir, 'PLAN.md'), plan);
+    return lint(join(specDir, 'INTENT.md'), 'plan');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// ---- Snap fail-open ----
+
+check('T-id: no snap file -> snap-diff checks skipped silently', () => {
+  const plan = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: build core\n');
+  const v = tidRun({ plan });
+  assert.deepStrictEqual(v, [], `expected clean (nothing to diff against), got:\n${v.join('\n')}`);
+});
+
+check('T-id: unreadable snap (path is a dir) -> skipped silently, same as missing', () => {
+  const plan = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: build core\n');
+  const v = tidRunUnreadableSnap({ plan });
+  assert.deepStrictEqual(v, [], `expected clean (unreadable snap treated as absent), got:\n${v.join('\n')}`);
+});
+
+// ---- Snap-diff: P-T0 zero-live guard ----
+
+check('T-id P-T0: new plan drops ALL tasks vs a non-empty snap -> one aggregate violation', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: build core\n');
+  const plan = '# Plan: feature\n\n## Tasks\n\n## Complexity tracking\n<none>\n\n## Coverage gaps\n- AC-1: dropped\n';
+  const v = tidRun({ plan, snap });
+  assert.strictEqual(v.length, 1, `expected exactly one aggregate violation, got:\n${v.join('\n')}`);
+  assert.ok(has(v, '0 live tasks') && has(v, 'the prior plan had 1'), `expected the P-T0 message, got:\n${v.join('\n')}`);
+});
+
+// ---- Snap-diff: P-T4 rebind / P-T4b anchor removal ----
+
+check('T-id P-T4: same id, scope rebound vs the snap -> rebind violation carrying prior + new scope', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [tdd] scope=`verify_recipient` deps=[] covers=[AC-1]: new task\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 rebound: scope was `email_sender` in the prior plan, now `verify_recipient` — restore the scope or retire T1 and mint a new id',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T4b: same id loses its scope vs the snap -> anchor-removal violation', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`config` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [standard] deps=[] covers=[AC-1]: new task, no scope\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 lost its scope (was `config`) — keep the token or retire T1 and mint anew',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T4b reverse: same id GAINS a scope it did not have before -> allowed, clean', () => {
+  const snap = tidPlan('- **T1** [standard] deps=[] covers=[AC-1]: old task, no scope\n');
+  const plan = tidPlan('- **T1** [standard] scope=`x` deps=[] covers=[AC-1]: new task\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [], `expected clean (gaining a scope is legal), got:\n${v.join('\n')}`);
+});
+
+// ---- Snap-diff: P-T5 unretired drop / legit retirement PASS ----
+
+check('T-id P-T5: T1 present in snap, absent (neither live nor retired) in new plan -> violation', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`run_due` deps=[] covers=[AC-1]: old task\n'
+    + '- **T2** [tdd] scope=`b` deps=[] covers=[]: kept\n',
+  );
+  const plan = tidPlan('- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 (scope `run_due`) dropped without retirement — restore it, or retire it under ## Retired tasks and re-cover its ACs in another task or park them under ## Coverage gaps (retiring alone leaves the coverage rule firing, R5-N3)',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('T-id: T1 dropped AND properly retired (matching the snap) -> clean, legit retirement', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`run_due` deps=[] covers=[AC-1]: old task\n'
+    + '- **T2** [tdd] scope=`b` deps=[] covers=[]: kept\n',
+  );
+  const plan = tidPlan(
+    '- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n',
+    '## Retired tasks\n- (was T1) run_due: superseded by re-plan — merged into T2\n\n',
+  );
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [], `expected clean, got:\n${v.join('\n')}`);
+});
+
+// ---- Snap-diff: P-T6 ledger erasure ----
+
+check('T-id P-T6: a retired ledger entry present in the snap vanishes from the new retired section -> violation', () => {
+  const snap = tidPlan(
+    '- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n',
+    '## Retired tasks\n- (was T1) run_due: superseded by re-plan — merged into T2\n\n',
+  );
+  const plan = tidPlan('- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n'); // ledger dropped
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: retired entry (was T1) vanished from ## Retired tasks — the ledger is append-only; restore the line',
+  ], `got:\n${v.join('\n')}`);
+});
+
+// ---- Snap-diff: P-T7 high-water mark ----
+
+check('T-id P-T7: a new task id at/below the prior high-water mark -> violation naming the next free id', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: kept\n'
+    + '- **T9** [tdd] scope=`b` deps=[] covers=[]: kept too\n',
+  );
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: kept\n'
+    + '- **T9** [tdd] scope=`b` deps=[] covers=[]: kept too\n'
+    + '- **T5** [standard] deps=[] covers=[]: newly minted, but below the mark\n',
+  );
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: new task T5 is at/below the prior high-water mark T9 — number new tasks from T10',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T7: a new id above the prior high-water mark, incl. one that only exists retired -> clean', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: kept\n',
+    '## Retired tasks\n- (was T9) old: superseded\n\n',
+  );
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: kept\n'
+    + '- **T10** [standard] deps=[] covers=[]: newly minted, above the retired T9 too\n',
+    '## Retired tasks\n- (was T9) old: superseded\n\n',
+  );
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [], `expected clean, got:\n${v.join('\n')}`);
+});
+
+// ---- In-file: P-T1 duplicate live id / P-T2 live-id-in-retired / P-T3 dangling dep ----
+
+check('T-id P-T1: duplicate bolded T-id among live tasks -> violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: first\n'
+    + '- **T1** [standard] deps=[] covers=[]: duplicate id\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'T1 is duplicated among live tasks'), `expected a duplicate-id violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T2: an id is both live AND retired in the same file -> retirement-is-terminal violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: revived\n',
+    '## Retired tasks\n- (was T1) old: superseded\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'T1 is retired and may not return'), `expected a P-T2 violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T3: deps=[] cites a non-live id -> dangling-dependency violation', () => {
+  const plan = tidPlan('- **T1** [tdd] scope=`a` deps=[T9] covers=[AC-1]: x\n');
+  const v = tidRun({ plan });
+  assert.ok(has(v, "T1's deps=[] cites T9"), `expected a dangling-dep violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id: empty deps=[] must not fire P-T3 (empty element filtered, not a dangling dep)', () => {
+  const plan = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n');
+  const v = tidRun({ plan });
+  assert.deepStrictEqual(v, [], `expected clean, got:\n${v.join('\n')}`);
+});
+
+check('T-id: deps=[ T1 , T2 ] with interior whitespace parses cleanly (no false dangling dep)', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n'
+    + '- **T2** [standard] deps=[] covers=[]: y\n'
+    + '- **T3** [standard] deps=[ T1 , T2 ] covers=[]: z\n',
+  );
+  const v = tidRun({ plan });
+  assert.deepStrictEqual(v, [], `expected clean, got:\n${v.join('\n')}`);
+});
+
+// ---- In-file: P-T8 typo-proof heading + section-scoped token ban ----
+
+check('T-id P-T8(i): "## Retired Tasks" (case/word drift) -> malformed-heading violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired Tasks\n- (was T2) old: superseded\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, "malformed Retired-tasks heading '## Retired Tasks'"), `expected a malformed-heading violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T8(i): two "## Retired tasks" headings -> at-most-one violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) old: superseded\n\n## Retired tasks\n- (was T3) old2: superseded\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, '2 headings'), `expected an at-most-one violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T8(ii): a (was T<N>) line outside ## Retired tasks -> violation, no paste-ready fragment', () => {
+  const plan = '# Plan: feature\n\n## Tasks\n- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n\n'
+    + '## Complexity tracking\n<none>\n\n- (was T2) stray note outside the ledger\n\n'
+    + '## Coverage gaps\n- AC-1: parked\n';
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'T2 retirement note found outside ## Retired tasks'), `expected an outside-section violation, got:\n${v.join('\n')}`);
+  assert.ok(!v.some((m) => m.includes('(was T2)')), 'message must not carry a paste-ready (was T<N>) fragment');
+});
+
+check('T-id P-T8(iii): retired-section line with a backticked scope=` token -> banned, described not quoted', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) old task, formerly scope=`run_due`\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'a backticked scope token'), `expected a backticked-scope-token violation, got:\n${v.join('\n')}`);
+  assert.ok(!v.some((m) => m.includes('scope=`')), 'message must describe, never quote, the banned token');
+});
+
+check('T-id P-T8(iii): retired-section line with covers=[ -> banned-token violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) old task, covers=[AC-9] restated\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'a covers=[ ] list'), `expected a covers=[ violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T8(iii): retired-section line with deps=[ -> banned-token violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) old task, deps=[T1] restated\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'a deps=[ ] list'), `expected a deps=[ violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T8(iii): retired-section line with a bolded **T<N>** -> banned-token violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) merged into **T1**\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'a bolded T-id'), `expected a bolded-T-id violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T8(iii): retired-section line with a D<N> token -> banned-token violation', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) superseded per D3\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'a D-id token'), `expected a D-id-token violation, got:\n${v.join('\n')}`);
+});
+
+check('T-id P-T8(iii): boundary-less D-match — "SCHED3" also trips the ban (mirrors the whole-text D-join matcher)', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n',
+    '## Retired tasks\n- (was T2) superseded by SCHED3 replanning\n\n',
+  );
+  const v = tidRun({ plan });
+  assert.ok(has(v, 'a D-id token'), `expected the boundary-less D-match to fire on SCHED3, got:\n${v.join('\n')}`);
+});
+
+// ---- Contract-template regression: the fixed fence lints clean verbatim ----
+
+// Extracted from PLAN.md's own artifact-contract fence (living doc-code guard, mirrors the golden
+// INTENT/RESEARCH pattern above): if the fence's `## Retired tasks` heading ever regresses off
+// byte-exact, or the `(was T4)` example line moves/mutates, P-T8(i) would flag any real PLAN copied
+// verbatim from the doc, and this catches it here instead of in a consumer project.
+const PLAN_TEMPLATE = firstBlock(join(HERE, '..', 'skills', 'plan', 'references', 'PLAN.md'));
+const PLAN_TEMPLATE_SPEC = '# Spec: t\n\n## Acceptance criteria\n'
+  + '- **AC-1** [truth]: token verification\n'
+  + '- **AC-2** [truth]: token verification detail\n'
+  + '- **AC-3** [truth]: config loader\n'
+  + '- **AC-4** [truth]: wire /login\n';
+
+check('T-id: PLAN.md contract fence copied verbatim (bare ## Retired tasks + (was T4) example) lints CLEAN at stage=plan', () => {
+  assert.ok(/^## Retired tasks$/m.test(PLAN_TEMPLATE), 'fence heading must be byte-exact "## Retired tasks"');
+  assert.ok(PLAN_TEMPLATE.includes('- (was T4) email_sender:'), 'fence must still carry the (was T4) example line');
+  const v = tidRun({ plan: PLAN_TEMPLATE, spec: PLAN_TEMPLATE_SPEC });
+  assert.deepStrictEqual(v, [], `expected clean (in-file checks; no snap needed), got:\n${v.join('\n')}`);
+});
+
+// ---- Multi-line task parse ----
+
+check('T-id: a multi-line (wrapped) task bullet parses fields from its first line only', () => {
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`create_schedule` deps=[] covers=[AC-1]: a long description that\n'
+    + '  wraps onto a continuation line with no further scope=/deps=/covers= tokens of its own\n'
+    + '- **T2** [standard] deps=[T1] covers=[]: second task\n',
+  );
+  const v = tidRun({ plan });
+  assert.deepStrictEqual(v, [], `expected clean (T2's dep on T1 resolves; continuation line ignored), got:\n${v.join('\n')}`);
+});
+
+// ---- Interior-whitespace scope non-rebind ----
+
+check('T-id: extra interior whitespace around fields does not create a false rebind vs the snap', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: old\n');
+  const plan = tidPlan('- **T1**  [tdd]   scope=`a`   deps=[]  covers=[AC-1]: new, reformatted\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [], `expected clean (same scope token despite surrounding whitespace drift), got:\n${v.join('\n')}`);
+});
+
+// ---- Self-repairing messages carry prior-plan values (P-T4/P-T5/P-T7 together) ----
+
+check('T-id: self-repairing messages carry prior-plan values (P-T4 scope-was, P-T5 scope, P-T7 next-id)', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old\n'
+    + '- **T4** [tdd] scope=`run_due` deps=[] covers=[]: old\n'
+    + '- **T9** [tdd] scope=`z` deps=[] covers=[]: old\n',
+  );
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`verify_recipient` deps=[] covers=[AC-1]: new\n'
+    + '- **T9** [tdd] scope=`z` deps=[] covers=[]: kept\n'
+    + '- **T5** [standard] deps=[] covers=[]: newly minted, below the mark\n',
+  );
+  const v = tidRun({ plan, snap });
+  assert.ok(v.some((m) => m.includes('scope was `email_sender`') && m.includes('now `verify_recipient`')), `expected P-T4 to carry both prior and new scopes, got:\n${v.join('\n')}`);
+  assert.ok(v.some((m) => m.includes('T4 (scope `run_due`) dropped')), `expected P-T5 to name the dropped scope, got:\n${v.join('\n')}`);
+  assert.ok(v.some((m) => m.includes('T5 is at/below the prior high-water mark T9') && m.includes('number new tasks from T10')), `expected P-T7 to carry the high-water mark and next-free id, got:\n${v.join('\n')}`);
+});
+
 // ---- CLI / exit-code edges (real process via spawnSync) ----
 check('cli: stage=research w/o RESEARCH -> exit1+missing; stage=spec w/o SPEC -> exit1+missing; stage=bogus -> exit1 usage; INTENT-only no stage -> exit0', () => {
   const work = mkwork();

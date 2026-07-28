@@ -149,8 +149,9 @@ read the verdict and rows against that schema rather than guessing.
 
    then the project keeps process docs in branch history — but the **machine state still retires**:
    run the sweep block below **minus the docs loop** (keep its `ts=`/`dest=`/`mkdir -p` setup line
-   and the trailing `rmdir`), so only the five `*.done` markers and the three per-cycle
-   `.devloop/state/<slug>.*` markers (`heal-replan`, `plan-replan`, `import-ack`) move to `$dest`
+   and the trailing `rmdir`), so only the five `*.done` markers and the four per-cycle
+   `.devloop/state/<slug>.*` markers (`heal-replan`, `plan-replan`, `import-ack`, `plan.snap`) move to
+   `$dest`
    (same loops, same best-effort posture; the tracked-file guard is a no-op for these, they are
    gitignored). The
    directive governs the *committed docs*; the markers are untracked machine-local resume hints, and
@@ -169,9 +170,11 @@ read the verdict and rows against that schema rather than guessing.
    in place and their count goes in the ship report (self-protects keep-mode drift and features whose
    docs were already hand-committed). `SPEC.md` (the durable artifact) and `IMPORT.md` (durable
    import provenance) are deliberately **not** in the docs loop's list, and `ship.done` (the local
-   shipped hint just written by step 8) is deliberately **not** in the marker loop's. The three
+   shipped hint just written by step 8) is deliberately **not** in the marker loop's. The four
    `.devloop/state/<slug>.*` markers **are** swept: they are per-cycle state, so the next revision
-   cycle re-earns both re-plan budgets and must re-acknowledge any import divergence at drive's step 2a.
+   cycle re-earns both re-plan budgets, must re-acknowledge any import divergence at drive's step 2a,
+   and starts a fresh T-id continuity baseline (drive's plan gate re-seeds `plan.snap` on its next
+   lint-passing plan).
 
    ```
    ts=$(date -u +%Y%m%dT%H%M%SZ); dest=.devloop/archive/<slug>/$ts; mkdir -p "$dest"
@@ -185,7 +188,7 @@ read the verdict and rows against that schema rather than guessing.
      git ls-files --error-unmatch "$p" >/dev/null 2>&1 && continue
      mv "$p" "$dest/"
    done
-   for m in heal-replan plan-replan import-ack; do
+   for m in heal-replan plan-replan import-ack plan.snap; do
      p=".devloop/state/<slug>.$m"; [ -e "$p" ] || continue
      git ls-files --error-unmatch "$p" >/dev/null 2>&1 && continue
      mv "$p" "$dest/"

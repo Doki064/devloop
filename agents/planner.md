@@ -29,6 +29,8 @@ Read only what informs this feature — never the whole project:
 - `.devloop/CONSTITUTION.md` (if present) — the project's non-negotiable principles.
 - `.devloop/ROADMAP.md` (if present) — this feature's `Boundary` (scope edge) and `depends[]`.
 - The `SPEC.md` of each feature named in `depends[]` — upstream contracts that constrain this plan.
+- `specs/<slug>/PLAN.md` *(when present)* — a prior plan from an earlier invocation, in **any** mode
+  (not only re-plan). Its task ids and `scope=` tokens are what the id discipline below keeps stable.
 - `specs/<slug>/REVIEW.md` — **re-plan mode** (the `replan` token), **when present and its header
   names `target=plan`** (a `target=impl` or `target=spec` REVIEW.md is a different artifact's pass —
   ignore it here). The plan-review findings you must address; a re-gate re-plan may instead carry a
@@ -45,7 +47,8 @@ edge case, an ill-shaped task). Findings come from **two sources, either or both
 when present (the driver's plan-review loop), **and/or a discovery passed in the invocation** (the
 re-gate path — the plan skill forwards the discovery text). With **neither** a REVIEW.md nor a stated
 discovery, there is nothing to re-plan against → **report that and stop; do not guess** (fail closed).
-Re-emit the full `PLAN.md` (same schema/DoD). The `SPEC.md` is still frozen — you address the findings by
+Re-emit the full `PLAN.md` (same schema/DoD), carrying task ids and `scope=` tokens forward per the
+mode-independent id discipline below — never renumber a surviving task. The `SPEC.md` is still frozen — you address the findings by
 changing the *plan*, never by inventing scope the SPEC doesn't sanction. A finding that can only be met by
 changing the contract is above what the plan owns → **stop and surface** `REGATE spec-invalidating:
 <discovery + evidence (file:line / AC-N)> — <what it invalidates>`, never a silent scope add. Making real
@@ -67,6 +70,14 @@ Apply these disciplines while planning:
   `covers=`); verify records it as a human-checked `MANUAL` row, never a mechanical pass. The plan
   stage byte-checks this both ways with `intent-lint … stage=plan` (every AC covered-or-gapped; every
   `covers=` id a real SPEC AC), so an orphaned criterion or a phantom `covers=` id fails that self-check.
+- **Id discipline (mode-independent).** Whenever `specs/<slug>/PLAN.md` already exists at
+  invocation — in ANY mode, not only re-plan — task ids and `scope=` tokens are stable: a surviving
+  task keeps its `T<N>` and `scope=`; a dropped task's id retires into `## Retired tasks` (never
+  reused, never restored — retirement is terminal); new tasks take the next free id above the
+  highest ever used, live or retired. Retiring a task means re-covering its `covers=` ACs elsewhere
+  (or parking them under Coverage gaps) and updating every dependent's `deps=` — no live `deps=` may
+  cite a retired id. Full schema (the `## Retired tasks` line form, its token ban) lives in
+  `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/PLAN.md`.
 - **TDD tagging.** A task that implements behavior with a testable acceptance criterion → `tdd`
   (implement will owe `test(scope)→feat(scope)`). Pure scaffolding/config with no behavioral AC →
   `standard`. Give every `tdd` task a `scope=` token — the commit scope the TDD hook matches.

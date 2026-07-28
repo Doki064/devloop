@@ -53,8 +53,21 @@ context hygiene — the detailed reasoning stays out of this conversation; only 
    every INTENT `## Decisions` `D<N>` must appear as a token in SPEC.md or PLAN.md. A `D<N>` violation
    means the decision was never carried forward — reflect it in the SPEC (a Constraints/scope line
    citing `D<N>`; route back to `/devloop:spec` if the SPEC must change) or, when it's genuinely
-   plan-level, cite the `D<N>` in the relevant task line. No INTENT.md (a standalone plan with no
-   discuss stage) → skip the command; the driver path always has one, so the gate runs there.
+   plan-level, cite the `D<N>` in the relevant task line. The in-file checks above always run; a
+   further task-id continuity diff also runs whenever drive's last lint-passed snapshot,
+   `.devloop/state/<slug>.plan.snap`, exists — a surviving task keeps its `T<N>` and `scope=`, a
+   dropped task's id retires under `## Retired tasks` instead of being reused, and new tasks number
+   above the highest id ever used (live or retired). Without that snap the continuity diff skips
+   silently, so a standalone run must not treat exit 0 as proof of continuity — only that no snap was
+   present to check against. A violation means **fix the PLAN,
+   never renumber to satisfy the lint**: restore a rebound id's prior `scope=` (or the token a
+   same-id scope-drop removed), retire a genuinely-gone task under `## Retired tasks` (re-covering or
+   parking its ACs elsewhere first), keep
+   a task's `scope=` token on a `[tdd]`→`[standard]` flip (or retire and mint anew) rather than
+   dropping it under the same id, or number a new task above the high-water mark. Retirement is
+   terminal — never restore a retired id; re-plan the work under a fresh one instead. No INTENT.md (a
+   standalone plan with no discuss stage) → skip the command; the driver path always has one, so the
+   gate runs there.
 
 ## Handoff
 

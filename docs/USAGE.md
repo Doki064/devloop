@@ -276,6 +276,16 @@ replaces the contract.
 
 ### Other stops
 
+- **T-id continuity BLOCK at the plan seam** — re-planning renumbered, rebound, or dropped task ids
+  relative to the last lint-passed baseline. drive attempts one automatic repair by invoking the plan
+  skill with the violation details as discovery. If repair re-plans fail or you want an intentional
+  from-scratch re-plan (discarding the prior id assignment), run:
+  ```
+  rm -f .devloop/state/<slug>.plan.snap
+  ```
+  then re-run drive. ⚠️ **Cross-cycle behavior:** keep-mode projects (tracked PLAN.md surviving
+  ship) preserve task ids and the retired ledger across revision cycles; archive-mode projects
+  restart numbering at `T1` per cycle.
 - **verify FAIL after a resume** — the feature was previously green, so a failure means state changed
   underneath. drive stops rather than auto-healing. Inspect, or delete
   `.devloop/state/<slug>/implement.done` to let the heal loop re-run.

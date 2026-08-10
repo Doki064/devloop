@@ -43,12 +43,14 @@ Each contract lives with its writer stage; consumers reference the specific file
 | IMPORT.md | `skills/discuss/references/IMPORT.md` | import provenance — the source snapshot (from an import or a seed) plus the AC-coverage mapping spec re-authors from it. |
 | .devloop/ROADMAP.md | `skills/init/references/ROADMAP.md` | lean cross-feature ordering + dependency index. |
 | .devloop/CONSTITUTION.md | `skills/init/references/CONSTITUTION.md` | the project's thin, non-negotiable principles. |
+| .devloop/CONFIG.md | `skills/init/references/CONFIG.md` | opt-in per-agent model tiering plus the pipeline-behavior toggles. |
 | docs/learn/*.md | `skills/learn/references/LEARN.md` | stamped, regenerable reference docs (module map, conventions, test shape) for read-on-demand comprehension. |
 
 ---
 
-## Stubbed artifacts (schemas specified in their build phase)
+## Named but unbuilt
 <!-- Resume core (drive `.done` markers + `.devloop/state/active` + resume-entry) + doctor derive per-stage
-     state from markers + git directly — no authored PROGRESS.md needed for resume or diagnosis.
-     DEFERRED(Phase 5): PROGRESS.md schema — a *derived* human-readable per-task snapshot; fill when a consumer needs it (no consumer today). -->
-- **PROGRESS.md** (derived, `specs/<slug>/`) — `DEFERRED(Phase 5)`.
+     state from markers + git directly — no authored PROGRESS.md needed for resume or diagnosis. -->
+- **PROGRESS.md** (derived, `specs/<slug>/`) — a human-readable per-task snapshot, deliberately
+  unbuilt and carrying no contract file: nothing consumes it today, and resume derives from markers +
+  git. Specify a schema when a consumer exists.

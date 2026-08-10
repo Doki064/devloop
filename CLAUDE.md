@@ -3,11 +3,11 @@
 devloop runs a spec-driven, test-driven SDLC on *target* repos: `discuss → research → spec →
 plan → implement → verify → ship`, plus a cross-cutting `doctor` and an advisory `review` lane,
 orchestrated by `/devloop:drive <feature>`. This repo is the plugin itself — skills and agents
-are prompt markdown; the only runtime code is `scripts/` and the two hooks.
+are prompt markdown; the only runtime code is `scripts/` and the four hooks.
 
 ## Commands
 
-- Test (ALL EIGHT suites — six in `scripts/`, two in `hooks/scripts/`):
+- Test (ALL TWENTY-FIVE suites — twenty in `scripts/`, five in `hooks/scripts/`):
   `for f in scripts/*.test.mjs hooks/scripts/*.test.mjs; do node "$f"; done`
 - Run/dev path: `claude --plugin-dir <this repo>` — deliberately no `marketplace.json` yet.
   Consumer-facing usage lives in `docs/USAGE.md`.

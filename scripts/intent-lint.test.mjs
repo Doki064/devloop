@@ -805,7 +805,7 @@ check('stage=plan D-join: duplicate D1 entries both joined -> clean (no dup-D ru
 });
 
 // ============================================================================
-// stage=plan: T-id continuity (Phase 4.5 addendum) — in-file (P-T1/P-T2/P-T3/P-T8) checks always
+// stage=plan: T-id continuity — in-file (P-T1/P-T2/P-T3/P-T8) checks always
 // run; snap-diff (P-T0/P-T4/P-T4b/P-T5/P-T6/P-T7) checks are fail-open against
 // `.devloop/state/<slug>.plan.snap`. The snap path formula (`join(dir, '..', '..', '.devloop',
 // 'state', basename(dir) + '.plan.snap')`) escapes ABOVE a flat mkwork() dir, so these cases build a
@@ -1195,6 +1195,284 @@ check('cli: stage=research w/o RESEARCH -> exit1+missing; stage=spec w/o SPEC ->
 
     const rPlain = spawnSync('node', [SCRIPT, p], { encoding: 'utf8' });
     assert.strictEqual(rPlain.status, 0, `INTENT-only no-stage: expected exit 0, got ${rPlain.status}\n${rPlain.stdout}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// ============================================================================
+// stage=plan with INTENT.md ABSENT (A3 — widen the plan gate to no-INTENT features)
+// ============================================================================
+
+// Same nested <tmp>/specs/<slug>/ + <tmp>/.devloop/state/ layout as tidRun, but INTENT.md is never
+// written — the no-INTENT, all-Clear feature this widening covers.
+function tidRunNoIntent({ plan, spec = TID_SPEC, snap = null }) {
+  const root = mkwork();
+  try {
+    const specDir = join(root, 'specs', TID_SLUG);
+    const stateDir = join(root, '.devloop', 'state');
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(join(specDir, 'SPEC.md'), spec);
+    fs.writeFileSync(join(specDir, 'PLAN.md'), plan);
+    if (snap !== null) fs.writeFileSync(join(stateDir, `${TID_SLUG}.plan.snap`), snap);
+    return lint(join(specDir, 'INTENT.md'), 'plan'); // INTENT.md never written
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+check('A3 no-INTENT: stage=plan runs the PLAN/SPEC checks (T-id, coverage) with INTENT.md absent -> clean when covered', () => {
+  const plan = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: build core\n');
+  const v = tidRunNoIntent({ plan });
+  assert.deepStrictEqual(v, [], `expected clean (checks run, D-join has nothing to join), got:\n${v.join('\n')}`);
+});
+
+check('A3 no-INTENT: stage=plan coverage rule still fires (AC-1 uncovered) with INTENT.md absent', () => {
+  const plan = '# Plan: feature\n\n## Tasks\n- **T1** [tdd] scope=`a` deps=[] covers=[]: x\n\n'
+    + '## Complexity tracking\n<none>\n\n## Coverage gaps\n<none>\n';
+  const v = tidRunNoIntent({ plan });
+  assert.ok(has(v, 'AC-1 is uncovered'), `expected the coverage rule to fire with no INTENT, got:\n${v.join('\n')}`);
+});
+
+// Sibling gate (post-review fix): a no-INTENT stage=plan run stays PLAN/SPEC-only even when a
+// sibling ASSUMPTIONS.md exists whose content would violate rule 11 under a normal INTENT run —
+// sibling rules are INTENT-companion checks and must not fire without INTENT.md.
+check('A3 no-INTENT: violating ASSUMPTIONS.md sibling emits nothing (PLAN/SPEC-only)', () => {
+  const root = mkwork();
+  try {
+    const specDir = join(root, 'specs', TID_SLUG);
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(join(root, '.devloop', 'state'), { recursive: true });
+    fs.writeFileSync(join(specDir, 'SPEC.md'), TID_SPEC);
+    fs.writeFileSync(join(specDir, 'PLAN.md'),
+      tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: build core\n'));
+    fs.writeFileSync(join(specDir, 'ASSUMPTIONS.md'), '- **A1** just a bare claim — some basis\n');
+    const v = lint(join(specDir, 'INTENT.md'), 'plan');
+    assert.deepStrictEqual(v, [],
+      `expected clean (sibling rules gated on INTENT presence), got:\n${v.join('\n')}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Guard test (plan doc, "Guard tests" section): a build that wires the missing-INTENT bypass but
+// never loads the snap-diff checks passes everything else green and fails only this row.
+check('A3 guard: no-INTENT + existing snap + hand-rebound scope= -> exit 1 with the P-T4 message', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [tdd] scope=`verify_recipient` deps=[] covers=[AC-1]: new task\n');
+  const v = tidRunNoIntent({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 rebound: scope was `email_sender` in the prior plan, now `verify_recipient` — restore the scope or retire T1 and mint a new id',
+  ], `got:\n${v.join('\n')}`);
+});
+
+// Guard test: the bare/stage-less call must NOT inherit the stage=plan bypass (belt-and-braces pin —
+// every live call site already guards on INTENT existence, so this pins the contract, not a
+// reachable regression). Contrasted against stage=plan on the SAME missing-INTENT fixture, which
+// must pass clean.
+check('A3 guard (CLI): missing-INTENT fixture -> bare call exit1 "missing file"; stage=plan exit0 clean', () => {
+  const work = mkwork();
+  try {
+    const specDir = join(work, 'specs', TID_SLUG);
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.writeFileSync(join(specDir, 'SPEC.md'), TID_SPEC);
+    fs.writeFileSync(join(specDir, 'PLAN.md'), tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: x\n'));
+    const p = join(specDir, 'INTENT.md'); // never written
+
+    const rBare = spawnSync('node', [SCRIPT, p], { encoding: 'utf8' });
+    assert.strictEqual(rBare.status, 1, `bare: expected exit 1, got ${rBare.status}`);
+    assert.ok(rBare.stdout.includes('missing file'), `bare: expected "missing file", got:\n${rBare.stdout}`);
+
+    const rPlan = spawnSync('node', [SCRIPT, p, 'stage=plan'], { encoding: 'utf8' });
+    assert.strictEqual(rPlan.status, 0, `stage=plan: expected exit 0 (no-INTENT all-Clear), got ${rPlan.status}\n${rPlan.stdout}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// stage=research and stage=spec must stay byte-unchanged: missing INTENT.md itself (not just a
+// missing RESEARCH/SPEC sibling) is still a fail-closed exit1 "missing file" for both.
+check('A3: stage=research and stage=spec still exit1 "missing file" when INTENT.md itself is absent (unchanged)', () => {
+  const work = mkwork();
+  try {
+    const p = join(work, 'INTENT.md'); // never written
+    const rResearch = spawnSync('node', [SCRIPT, p, 'stage=research'], { encoding: 'utf8' });
+    assert.strictEqual(rResearch.status, 1, `stage=research: expected exit 1, got ${rResearch.status}`);
+    assert.ok(rResearch.stdout.includes('missing file'), `stage=research: expected "missing file", got:\n${rResearch.stdout}`);
+
+    const rSpec = spawnSync('node', [SCRIPT, p, 'stage=spec'], { encoding: 'utf8' });
+    assert.strictEqual(rSpec.status, 1, `stage=spec: expected exit 1, got ${rSpec.status}`);
+    assert.ok(rSpec.stdout.includes('missing file'), `stage=spec: expected "missing file", got:\n${rSpec.stdout}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// ============================================================================
+// A4: tdd->standard reclassification (PLAN.md contract:52-55) — P-T4 is tag-agnostic (already
+// enforced; parseTasks never even reads the [tdd|standard] tag). The missing piece was the test.
+// ============================================================================
+
+check('A4: [tdd]->[standard] tag flip keeping the same scope= -> clean (not a rebind)', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [standard] scope=`email_sender` deps=[] covers=[AC-1]: reclassified, same scope\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [], `expected clean (tag flip alone is not a rebind), got:\n${v.join('\n')}`);
+});
+
+check('A4: [tdd]->[standard] tag flip PLUS a scope rebind -> still fails P-T4 (tag-agnostic)', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [standard] scope=`verify_recipient` deps=[] covers=[AC-1]: reclassified AND rebound\n');
+  const v = tidRun({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 rebound: scope was `email_sender` in the prior plan, now `verify_recipient` — restore the scope or retire T1 and mint a new id',
+  ], `got:\n${v.join('\n')}`);
+});
+
+// ============================================================================
+// BLOCKER 5 — plan.snap seat mismatch (split-root fixture): under worktree mode the snap
+// (`.devloop/state/<slug>.plan.snap`) is machine state and stays MAIN-ROOT, while INTENT/SPEC/PLAN
+// sit under the feature root — a SEPARATE root. `tidRun` above builds writer and reader in ONE
+// mkdtemp root, which is exactly why it never caught this: the derived-from-INTENT-dir formula
+// happens to land on the right place there. This fixture puts the snap under root A and the
+// INTENT/SPEC/PLAN trio under a genuinely different root B, proving the explicit `snap=` param (not
+// the derived path) is what makes the snap-diff family reachable once the roots split.
+// ============================================================================
+
+// `passSnapParam: false` reproduces the PRE-FIX behavior against the SAME split-root layout: the
+// derived-from-INTENT-dir formula is still exactly what runs when the param is omitted (unchanged,
+// by design, for in-tree callers) — so this is the real pre-fix code path, not a contrived revert.
+function tidRunSplitRoot({ plan, spec = TID_SPEC, snap, passSnapParam = true }) {
+  const rootA = mkwork(); // main root: holds .devloop/state/
+  const rootB = mkwork(); // feature root: holds specs/<slug>/
+  try {
+    const specDir = join(rootB, 'specs', TID_SLUG);
+    const stateDir = join(rootA, '.devloop', 'state');
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(join(specDir, 'INTENT.md'), PLAN_INTENT);
+    fs.writeFileSync(join(specDir, 'SPEC.md'), spec);
+    fs.writeFileSync(join(specDir, 'PLAN.md'), plan);
+    const snapPath = join(stateDir, `${TID_SLUG}.plan.snap`);
+    fs.writeFileSync(snapPath, snap);
+    return lint(join(specDir, 'INTENT.md'), 'plan', passSnapParam ? snapPath : undefined);
+  } finally {
+    fs.rmSync(rootA, { recursive: true, force: true });
+    fs.rmSync(rootB, { recursive: true, force: true });
+  }
+}
+
+check('BLOCKER 5 split-root: explicit snap= finds the cross-root snap -> P-T4 rebind fires', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [tdd] scope=`verify_recipient` deps=[] covers=[AC-1]: new task\n');
+  const v = tidRunSplitRoot({ plan, snap, passSnapParam: true });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 rebound: scope was `email_sender` in the prior plan, now `verify_recipient` — restore the scope or retire T1 and mint a new id',
+  ], `expected the P-T4 rebind to fire across split roots, got:\n${v.join('\n')}`);
+});
+
+// MUTATION EVIDENCE: same split-root layout, same fixture, but WITHOUT the explicit snap param —
+// exercising the pre-fix derived-path formula. It never finds the cross-root snap, so all six
+// snap-diff checks silently fail-open — this IS BLOCKER 5, reproduced via the real code path.
+check('BLOCKER 5 split-root MUTATION: omitting snap= reproduces the pre-fix fail-open (P-T4 does NOT fire)', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [tdd] scope=`verify_recipient` deps=[] covers=[AC-1]: new task\n');
+  const v = tidRunSplitRoot({ plan, snap, passSnapParam: false });
+  assert.deepStrictEqual(v, [], `expected a SILENT fail-open (the pre-fix bug — nothing to diff against was found), got:\n${v.join('\n')}`);
+});
+
+// Every other snap-diff check also reaches across split roots (proving the whole family, not just
+// P-T4): P-T0 aggregate zero-live, P-T4b anchor removal, P-T5 unretired drop, P-T6 ledger erasure,
+// P-T7 high-water mark.
+check('BLOCKER 5 split-root: P-T0 zero-live guard fires across split roots', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: build core\n');
+  const plan = '# Plan: feature\n\n## Tasks\n\n## Complexity tracking\n<none>\n\n## Coverage gaps\n- AC-1: dropped\n';
+  const v = tidRunSplitRoot({ plan, snap });
+  assert.ok(has(v, '0 live tasks') && has(v, 'the prior plan had 1'), `expected P-T0 across split roots, got:\n${v.join('\n')}`);
+});
+
+check('BLOCKER 5 split-root: P-T4b anchor-removal fires across split roots', () => {
+  const snap = tidPlan('- **T1** [tdd] scope=`config` deps=[] covers=[AC-1]: old task\n');
+  const plan = tidPlan('- **T1** [standard] deps=[] covers=[AC-1]: new task, no scope\n');
+  const v = tidRunSplitRoot({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 lost its scope (was `config`) — keep the token or retire T1 and mint anew',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('BLOCKER 5 split-root: P-T5 unretired-drop fires across split roots', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`run_due` deps=[] covers=[AC-1]: old task\n'
+    + '- **T2** [tdd] scope=`b` deps=[] covers=[]: kept\n',
+  );
+  const plan = tidPlan('- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n');
+  const v = tidRunSplitRoot({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: T1 (scope `run_due`) dropped without retirement — restore it, or retire it under ## Retired tasks and re-cover its ACs in another task or park them under ## Coverage gaps (retiring alone leaves the coverage rule firing, R5-N3)',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('BLOCKER 5 split-root: P-T6 ledger-erasure fires across split roots', () => {
+  const snap = tidPlan(
+    '- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n',
+    '## Retired tasks\n- (was T1) run_due: superseded by re-plan — merged into T2\n\n',
+  );
+  const plan = tidPlan('- **T2** [tdd] scope=`b` deps=[] covers=[AC-1]: kept\n');
+  const v = tidRunSplitRoot({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: retired entry (was T1) vanished from ## Retired tasks — the ledger is append-only; restore the line',
+  ], `got:\n${v.join('\n')}`);
+});
+
+check('BLOCKER 5 split-root: P-T7 high-water-mark fires across split roots', () => {
+  const snap = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: kept\n'
+    + '- **T9** [tdd] scope=`b` deps=[] covers=[]: kept too\n',
+  );
+  const plan = tidPlan(
+    '- **T1** [tdd] scope=`a` deps=[] covers=[AC-1]: kept\n'
+    + '- **T9** [tdd] scope=`b` deps=[] covers=[]: kept too\n'
+    + '- **T5** [standard] deps=[] covers=[]: newly minted, but below the mark\n',
+  );
+  const v = tidRunSplitRoot({ plan, snap });
+  assert.deepStrictEqual(v, [
+    'PLAN.md: new task T5 is at/below the prior high-water mark T9 — number new tasks from T10',
+  ], `got:\n${v.join('\n')}`);
+});
+
+// ---- CLI: the `snap=<path>` argv token (what the real skill call sites use) ----
+
+check('cli: snap=<path> argv token finds a split-root snap via a real process', () => {
+  const rootA = mkwork();
+  const rootB = mkwork();
+  try {
+    const specDir = join(rootB, 'specs', TID_SLUG);
+    const stateDir = join(rootA, '.devloop', 'state');
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(join(specDir, 'INTENT.md'), PLAN_INTENT);
+    fs.writeFileSync(join(specDir, 'SPEC.md'), TID_SPEC);
+    fs.writeFileSync(join(specDir, 'PLAN.md'),
+      tidPlan('- **T1** [tdd] scope=`verify_recipient` deps=[] covers=[AC-1]: new task\n'));
+    const snapPath = join(stateDir, `${TID_SLUG}.plan.snap`);
+    fs.writeFileSync(snapPath, tidPlan('- **T1** [tdd] scope=`email_sender` deps=[] covers=[AC-1]: old task\n'));
+    const r = spawnSync('node', [SCRIPT, join(specDir, 'INTENT.md'), 'stage=plan', `snap=${snapPath}`], { encoding: 'utf8' });
+    assert.strictEqual(r.status, 1, `expected exit 1 (rebind violation), got ${r.status}\n${r.stdout}`);
+    assert.ok(r.stdout.includes('T1 rebound'), `expected a rebind violation, got:\n${r.stdout}`);
+  } finally {
+    fs.rmSync(rootA, { recursive: true, force: true });
+    fs.rmSync(rootB, { recursive: true, force: true });
+  }
+});
+
+check('cli: malformed snap token ("bogus", no snap= prefix) -> usage/exit1', () => {
+  const work = mkwork();
+  try {
+    const p = writePair(work, GOLDEN_INTENT, null);
+    const r = spawnSync('node', [SCRIPT, p, 'stage=plan', 'bogus'], { encoding: 'utf8' });
+    assert.strictEqual(r.status, 1, `expected exit 1, got ${r.status}`);
+    assert.ok(r.stdout.includes('usage'), `expected usage, got:\n${r.stdout}`);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

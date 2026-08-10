@@ -24,18 +24,25 @@
 //     PLAN.md — byte-loose like the Q-join). At stage=plan, NOT stage=spec: a decision may legitimately
 //     surface only at plan altitude, so a spec-seam check would false-fail; plan is the last mechanical
 //     gate before implement. No dup-D-N rule (dup-tolerant set — same asymmetry as the no-dup-Q rule).
-//   • the stage=plan T-id continuity rules (Phase 4.5 addendum): in-file checks that always run
+//   • the stage=plan T-id continuity rules: in-file checks that always run
 //     (duplicate live T-ids, a live id also retired, dangling deps=[], and ## Retired tasks' typo-proof
 //     heading + section-scoped machine-token ban), plus fail-open snap-diff checks against
 //     `.devloop/state/<slug>.plan.snap` (the last PLAN.md that passed this lint) — rebind, scope-anchor
 //     removal, unretired drop, retired-ledger erasure, and the high-water-mark rule for new ids. A
 //     missing/unreadable/zero-task snap skips the snap-diff checks silently (nothing to diff against).
+//     SNAP SEAT: the snap is machine state and lives at the MAIN root, never on a feature branch/worktree
+//     — so its path must never be derived from the INTENT path (which is FR-seated under worktree mode).
+//     The optional 3rd `lint()` param / CLI `snap=<path>` token lets a caller pass the snap's real
+//     location explicitly; omitted (the default), the path is derived from the INTENT dir as before —
+//     correct only for in-tree (non-worktree) runs, which is what every existing suite leg exercises.
 // SOURCE PARSE: a RESEARCH finding's source is the segment after the LINE's LAST ` — ` (answer prose may
 // contain interior spaced em dashes — use lastIndexOf/split().pop(), never split()[1]). The ASSUMPTIONS
 // basis rule keeps its FIRST-split semantics (pre-existing, documented, unchanged).
 //
 // STAGE TOKEN (optional 2nd positional `stage=research|stage=spec|stage=plan`; anything else → usage/exit
-// 1): each terminal join fires only for the stage that owns satisfying it. Rationale: discuss may re-run
+// 1): each terminal join fires only for the stage that owns satisfying it. SNAP TOKEN (optional 3rd
+// positional `snap=<path>`, stage=plan only, malformed → usage/exit 1): see the SNAP SEAT note above.
+// Rationale: discuss may re-run
 // and add new Qs after RESEARCH/SPEC already exist; a presence-gated join would wedge discuss's self-check
 // loop on files it doesn't own, so the RESEARCH/SPEC/PLAN joins are gated to their owning stage, not to
 // file presence. The RESEARCH entry-shape rules above stay presence-gated (RESEARCH exists → check). The
@@ -123,7 +130,7 @@ function specAcIds(specText) {
   return ids;
 }
 
-// ---- T-id continuity (Phase 4.5 addendum, stage=plan only) ----
+// ---- T-id continuity (stage=plan only) ----
 
 // Bolded live tasks from a `## Tasks` section (already section()-sliced): id (`T<N>`), scope
 // (backticked token or null), and deps — parsed from THIS bullet line only (a wrapped continuation
@@ -165,17 +172,28 @@ const RETIRED_BAN = [
 ];
 
 // Returns the violations array (empty = clean). The missing-INTENT case is distinguishable: a single
-// violation whose message contains `missing file`.
-export function lint(intentPath, stage) {
-  let intentText;
+// violation whose message contains `missing file`. `snapPath` (optional) is the explicit location of
+// the plan.snap — see the SNAP SEAT note above; falsy/absent falls back to the derived-from-INTENT-dir
+// path (today's behavior, correct only in-tree).
+export function lint(intentPath, stage, snapPath) {
+  let intentText = null;
   try {
     intentText = fs.readFileSync(intentPath, 'utf8');
   } catch {
-    return [`${intentPath}: missing file`];
+    // stage=plan runs the PLAN/SPEC-only checks below even with INTENT.md absent (a no-INTENT,
+    // all-Clear feature, A3). Every other stage, and the bare/stage-less call, keep today's
+    // fail-closed missing-file exit (a leak here would BLOCK every auto resume; doctor's call site
+    // is stage-less).
+    if (stage !== 'plan') return [`${intentPath}: missing file`];
   }
 
   const violations = [];
-  const lines = intentText.split(/\r?\n/);
+  const lines = intentText !== null ? intentText.split(/\r?\n/) : [];
+  let questions = [];
+  let qids = new Set();
+  let answerQids = new Set();
+
+  if (intentText !== null) {
 
   // Rule 1: ## Goal present with non-empty body.
   const goal = section(lines, '## Goal');
@@ -202,7 +220,7 @@ export function lint(intentPath, stage) {
 
   // Rules 4-9: Questions.
   const questionLines = (section(lines, '## Questions') || []).filter((l) => /^\s*-\s+\*\*Q\d+\*\*/.test(l));
-  const questions = questionLines.map(parseQuestion);
+  questions = questionLines.map(parseQuestion);
   if (questions.length > MAX_QUESTIONS) {
     violations.push(`INTENT.md: ${questions.length} questions exceeds the max of ${MAX_QUESTIONS}`);
   }
@@ -219,8 +237,7 @@ export function lint(intentPath, stage) {
   }
 
   // Rule 10: every Answers entry references an existing Q-id.
-  const qids = new Set(questions.map((q) => q.id));
-  const answerQids = new Set();
+  qids = new Set(questions.map((q) => q.id));
   const answerLines = (section(lines, '## Answers') || []).filter((l) => /^\s*-\s+\*\*Q\d+\*\*/.test(l));
   for (const line of answerLines) {
     const id = `Q${line.match(/\*\*Q(\d+)\*\*/)[1]}`;
@@ -283,6 +300,9 @@ export function lint(intentPath, stage) {
       }
     }
   }
+  } // end intentText !== null (rules 1-16 above are INTENT.md-content-dependent; the stage=plan
+    // PLAN/SPEC-only checks below run regardless — the missing-file early return above is what
+    // gates whether we even reach here with intentText === null)
 
   // Each sibling below is INDEPENDENTLY optional: one being absent must not skip another's checks.
   const dir = dirname(intentPath);
@@ -290,7 +310,9 @@ export function lint(intentPath, stage) {
   // Rules 11-13: ASSUMPTIONS.md (optional — clean skip if absent). `linkedQids` feeds the spec Q-join.
   const assumptionLinkedQids = new Set();
   const assumptionsText = tryRead(join(dir, 'ASSUMPTIONS.md'));
-  if (assumptionsText !== null) {
+    // intentText guard (A3): sibling rules are INTENT-companion checks — a no-INTENT stage=plan run
+  // stays PLAN/SPEC-only (an ASSUMPTIONS/RESEARCH file without INTENT.md is not a lintable state).
+  if (intentText !== null && assumptionsText !== null) {
     const irreversibleQs = new Set(questions.filter((q) => q.irreversible).map((q) => q.id));
     for (const line of assumptionsText.split(/\r?\n/)) {
       const idMatch = line.match(/\*\*A(\d+)\*\*/);
@@ -323,7 +345,7 @@ export function lint(intentPath, stage) {
   const researchQids = new Set();
   const researchPath = join(dir, 'RESEARCH.md');
   const researchText = tryRead(researchPath);
-  if (researchText !== null) {
+  if (intentText !== null && researchText !== null) {
     const rlines = researchText.split(/\r?\n/);
 
     // Rule R1: the `# Research:` header must carry a concrete mode, not the placeholder.
@@ -445,7 +467,7 @@ export function lint(intentPath, stage) {
     if (planText !== null) {
       const planLines = planText.split(/\r?\n/);
 
-      // ---- T-id continuity (Phase 4.5 addendum) — in-file checks P-T1/P-T2/P-T3/P-T8, ALWAYS run
+      // ---- T-id continuity — in-file checks P-T1/P-T2/P-T3/P-T8, ALWAYS run
       // within this stage=plan branch (unconditional on the snap below), and never outside it: doctor
       // calls lint() stage-less, so a leak here would BLOCK every auto resume (intentViolationsInAuto).
       const tidTasks = parseTasks(section(planLines, '## Tasks') || []);
@@ -523,7 +545,9 @@ export function lint(intentPath, stage) {
       // ---- Snap-diff checks (fail-open): `.devloop/state/<slug>.plan.snap` holds the last PLAN.md
       // that passed this same lint. Missing/unreadable/zero-task snap -> skip ALL of P-T0/P-T4/P-T4b/
       // P-T5/P-T6/P-T7 silently (nothing to diff against) — mirrors doctor-scan.mjs's fail-open style.
-      const tidSnapPath = join(dir, '..', '..', '.devloop', 'state', `${basename(dir)}.plan.snap`);
+      // SNAP SEAT: prefer the caller-supplied `snapPath` (the snap's real, always-main-root location
+      // under worktree mode); only derive it from the INTENT dir when no explicit path was given.
+      const tidSnapPath = snapPath || join(dir, '..', '..', '.devloop', 'state', `${basename(dir)}.plan.snap`);
       const tidSnapText = tryRead(tidSnapPath);
       if (tidSnapText !== null) {
         const tidSnapLines = tidSnapText.split(/\r?\n/);
@@ -632,10 +656,10 @@ export function lint(intentPath, stage) {
   return violations;
 }
 
-const USAGE = 'usage: intent-lint.mjs <path-to-INTENT.md> [stage=research|stage=spec|stage=plan]';
+const USAGE = 'usage: intent-lint.mjs <path-to-INTENT.md> [stage=research|stage=spec|stage=plan] [snap=<path-to-plan.snap>]';
 
 function main() {
-  const [intentPath, stageArg] = process.argv.slice(2); // extra argv beyond the stage token is ignored
+  const [intentPath, stageArg, snapArg] = process.argv.slice(2);
   if (!intentPath) {
     console.log(USAGE);
     process.exit(1);
@@ -649,7 +673,16 @@ function main() {
     }
     stage = m[1];
   }
-  const violations = lint(intentPath, stage);
+  let snapPath;
+  if (snapArg !== undefined) {
+    const m = snapArg.match(/^snap=(.+)$/);
+    if (!m) {
+      console.log(USAGE);
+      process.exit(1);
+    }
+    snapPath = m[1];
+  }
+  const violations = lint(intentPath, stage, snapPath);
   for (const v of violations) console.log(v);
   process.exit(violations.length === 0 ? 0 : 1);
 }

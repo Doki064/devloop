@@ -1,6 +1,6 @@
 ---
 name: init
-description: This skill should be used when the user wants to bootstrap a repo for the devloop pipeline — when they say "init devloop", "bootstrap this repo", "set up devloop here", "initialize the roadmap and constitution", or invoke /devloop:init. Classifies the repo greenfield vs brownfield, scaffolds the committed `.devloop/` durables (ROADMAP.md, CONSTITUTION.md) without ever clobbering an existing file, and commits the scaffold so the pipeline has a clean base commit to build on.
+description: This skill should be used when the user wants to bootstrap a repo for the devloop pipeline — when they say "init devloop", "bootstrap this repo", "set up devloop here", "initialize the roadmap and constitution", or invoke /devloop:init. Classifies the repo greenfield vs brownfield, scaffolds the committed `.devloop/` durables (ROADMAP.md, CONSTITUTION.md, CONFIG.md) without ever clobbering an existing file, and commits the scaffold so the pipeline has a clean base commit to build on.
 argument-hint: "[auto]"
 allowed-tools:
   - Read
@@ -8,13 +8,15 @@ allowed-tools:
   - Glob
   - Grep
   - Bash
+  - PowerShell
   - AskUserQuestion
 ---
 
 # init — bootstrap the repo for the devloop pipeline
 
-Establish the two `.devloop/` durables the rest of the pipeline reads: **ROADMAP.md** (cross-feature
-index) and **CONSTITUTION.md** (thin principles). init is **repo-level, run once** — not a per-feature
+Establish the three `.devloop/` durables the rest of the pipeline reads: **ROADMAP.md** (cross-feature
+index), **CONSTITUTION.md** (thin principles), and **CONFIG.md** (opt-in model tiering + behavior
+toggles, scaffolded inert — `${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONFIG.md`). init is **repo-level, run once** — not a per-feature
 pipeline stage, so it writes **no `.done` marker**: the presence of `.devloop/ROADMAP.md` / `.devloop/CONSTITUTION.md` *is*
 the idempotency signal (drive re-checks it each run, a re-invocation keeps what exists). Every write is
 **never-clobber** — an existing durable is left byte-untouched and reported "kept".
@@ -36,11 +38,11 @@ call returns `No such tool available: AskUserQuestion`).
      signal (guards the own-outputs-feed-the-signal trap: a re-init of an already-bootstrapped greenfield
      repo must still read greenfield). Uncertain → **brownfield** (the path that assumes less).
 
-2. **Per-artifact existence check — never clobber.** Check `.devloop/ROADMAP.md` and `.devloop/CONSTITUTION.md`
-   **independently** (Glob/Read). Present → leave byte-untouched, mark "kept".
-   Missing → create in step 3. Asymmetric presence (one exists, one missing) creates **only** the
-   missing one. Deliberately **not** `atomic-write --once` — its existing-target silent success would
-   hide the keep; an explicit per-file check + report is required.
+2. **Per-artifact existence check — never clobber.** Check `.devloop/ROADMAP.md`, `.devloop/CONSTITUTION.md`,
+   and `.devloop/CONFIG.md` **independently** (Glob/Read). Present → leave byte-untouched, mark "kept".
+   Missing → create in step 3. Asymmetric presence (any subset exists, the rest missing) creates
+   **only** the missing ones. Deliberately **not** `atomic-write --once` — its existing-target silent
+   success would hide the keep; an explicit per-file check + report is required.
 
 3. **Write only the missing durables**, each per its contract:
    - **`.devloop/ROADMAP.md`** — header row + separator row only, no data rows (a valid state; the lint passes
@@ -51,11 +53,19 @@ call returns `No such tool available: AskUserQuestion`).
      propose a default principle set (AskUserQuestion) and write what the user confirms/edits;
      autonomous → write the minimal default (the single TDD principle, *"All behavior lands via a
      failing test first"* — already enforced by the TDD hook, so it gates nothing new) and notify.
-   - **`.gitignore`** — ensure it carries `.devloop/state/` and `.devloop/archive/` (append only the missing
+   - **`.devloop/CONFIG.md`** — opt-in per-agent model tiering plus pipeline-behavior toggles, per
+     `${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONFIG.md`. Always scaffolded all-default (no
+     hybrid-by-mode, no prompt) — a `## Models` table with the seven product-agent rows and a
+     `## Behavior` table with the six toggle rows, each with its own pointer line to devloop's
+     usage docs (never a plugin-internal path — dead in a consumer repo); the tiering and toggle
+     semantics themselves live only in the contract file.
+   - **`.gitignore`** — ensure it carries `.devloop/state/`, `.devloop/archive/`, and `.devloop/worktrees/` (append only the missing
      lines; create the file if absent — appending is additive, not a clobber). The pipeline's
-     machine-local state must never enter git history: drive's artifact-commit scoping and doctor's
-     committed-marker git-hygiene finding both assume these entries exist.
+     machine-local state must never enter git history: drive's artifact-commit scoping, doctor's
+     committed-marker git-hygiene finding, and worktree isolation all assume these entries exist.
    - **Existing CLAUDE.md / docs are never touched** — the same never-clobber posture, no parallel rule.
+
+   <!-- DEFERRED(Phase 6): attended exclusion-set offer on brownfield — versioned .claudeignore / permissions.deny entries for generated files, build artifacts, third-party code. -->
 
 4. **Self-check — before the commit.** Run the roadmap lint (the fresh scaffold passes):
    `node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md`. A violation in a file init
@@ -63,12 +73,12 @@ call returns `No such tool available: AskUserQuestion`).
    **kept** file is a pre-existing issue: **report it, never edit the kept file** (never-clobber
    outranks the lint), and continue — init does not fail on it.
 
-5. **Commit the scaffold — always, scoped to init's own files — then report.** `git add` **only** the
-   durables init just created plus `.gitignore` if step 3 touched it (by path — never
-   `git add -A`/`git add .`; a user's dirty tree is never swept in), then
-   `git diff --cached --quiet || git commit -m "chore(init): scaffold devloop durables"`. The
-   `git diff --cached --quiet ||` guard makes a nothing-created re-run (both durables kept) a clean
-   no-op, not an empty-commit error. Rationale: (a) on unborn HEAD this is the base commit drive
+5. **Commit the scaffold — always, scoped to init's own files — then report.** Run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path <durable> -m "chore(init): scaffold devloop durables"`,
+   repeating `--path <durable>` once per durable init just created plus `.gitignore` if step 3 touched
+   it (by path — never `git add -A`/`git add .`; a user's dirty tree is never swept in). Exit 0 covers
+   both committed and nothing-to-commit (a nothing-created re-run, all durables kept), so it's a clean
+   no-op, not an empty-commit error; nonzero = real git failure, stop and surface it. Rationale: (a) on unborn HEAD this is the base commit drive
    branches from; (b) an untracked scaffold would trip doctor's dirty-tree BLOCK on the next unattended
    drive — init's own outputs feeding the signal. `chore(` is non-`feat`, so tdd-gate-neutral by
    construction. Hybrid-by-mode: interactive confirms the commit; autonomous commits + notifies.
@@ -84,7 +94,7 @@ existing repo (drive auto-runs it on the next `drive` anyway, so this is optiona
 includes this adopt pointer in the report — init never detects framework markers itself, so the
 condition is phrased to the user, not evaluated by init: "If this repo carries specs from a prior
 spec-driven framework (e.g. Spec Kit), `/devloop:adopt` imports them."
-<!-- hardened: named exact string (release smoke L6: both init runs read the old "if the repo
-carries prior-framework specs" as a skip condition and dropped the hint) -->
+<!-- hardened: named exact string (live init runs read the old "if the repo carries prior-framework
+specs" wording as a skip condition and dropped the hint) -->
 Report which durables were created vs kept and the classification, so the user sees exactly what
 changed.

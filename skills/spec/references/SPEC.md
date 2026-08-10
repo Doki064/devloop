@@ -47,6 +47,16 @@ notes.
   `## Out of scope` as an unbolded `- (was AC-N) <what + why withdrawn>` note: the ID
   stays in-file so it can never be reused, and the unbolded form is invisible to every
   `**AC-N** [tag]:` consumer (verifier walk, plan coverage, lint).
+- **Re-admit an Out-of-scope entry** — an `## Out of scope` line is never silently deleted; the only
+  legal way to remove one is re-admission: mint a **new** `AC-N` (next free id, same discipline as
+  Add) covering what the entry excluded, and give it an indented, unbolded `(readmits: <the
+  Out-of-scope bullet's text, quoted or closely paraphrased — free-text summaries drift>)` sub-line
+  — invisible to every `**AC-N** [tag]:` consumer, the same trick as `e.g.` /
+  `(amended: …)` / `(was AC-N)` sub-lines. The Out-of-scope line is removed only once its readmitting
+  AC exists in this same revision; a bare deletion with no readmitting AC is a violation. If the
+  entry being readmitted was itself a `(was AC-N)` withdrawal, its original id is **never** reused for
+  the readmission — retirement is terminal (mirrors the T-id contract's terminal retirement), so the
+  readmission always takes a fresh id.
 - **Replace** (contract restart, IDs reset) is legal only while **no** `PLAN.md` and
   **no** implementation commits exist for the slug — after that, always revise: a replace
   would orphan the trace matrix and the TDD commit history.
@@ -57,6 +67,7 @@ notes.
 - [ ] Goal, In scope, and Out of scope are all present.
 - [ ] No bare `[NEEDS CLARIFICATION]` remains — each is resolved or recorded as a `manual` named hole.
 - [ ] No vague criteria ("fast", "user-friendly") — each is falsifiable.
+- [ ] No `## Out of scope` entry silently vanishes — removal happens only via re-admission (a new `AC-N` with a `(readmits: …)` note, in the same revision).
 - [ ] Completeness sweep done — each implied error/edge/trust/concurrency category is surfaced as an AC or an explicit out-of-scope/`manual` note (not silently absent).
 - [ ] If INTENT.md exists: every `Q<N>` is resolved (INTENT Answers / RESEARCH Finding / ASSUMPTIONS entry) or appears in this SPEC as a `[NEEDS CLARIFICATION]` / `manual` AC **citing its `Q<N>`** (byte-checked: `intent-lint … stage=spec`).
 - [ ] If INTENT.md has `## Decisions`: every `D<N>` is reflected in this SPEC (or the PLAN) citing its token (byte-checked at plan exit: `intent-lint … stage=plan`).

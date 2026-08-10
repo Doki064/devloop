@@ -5,6 +5,8 @@ argument-hint: "<feature-name>"
 allowed-tools:
   - Glob
   - Task
+  - Bash
+  - PowerShell
 ---
 
 # implement — work the PLAN into code
@@ -16,21 +18,42 @@ hygiene — the detailed edit-by-edit reasoning stays out of this conversation; 
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
-   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
-   **`heal`** token from the arguments (the driver's self-heal loop passes it after a verify FAIL);
-   absent by default → a normal implement.
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active`,
+   `heal-active`, `stage-active`, or `kill` (reserved machine-state slugs); a collision suffixes `-feature`.
+   Parse an optional **`heal`** token from the arguments (the driver's self-heal loop passes it after a
+   verify FAIL); absent by default → a normal implement. Resolve the feature root: run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-root.mjs" <slug>` → `<FR>`. Empty output = in-tree
+   (`<FR>` is the repo root; keep today's relative paths). Exit 2 = ambiguous — stop and surface the
+   helper's error verbatim, never guess. A printed absolute path seats artifact reads and the agent
+   dispatch there for the rest of this process.
 
-2. **Check the precondition.** Confirm `specs/<slug>/PLAN.md` exists. If it does not, stop and tell
+2. **Check the precondition.** Confirm `<FR>/specs/<slug>/PLAN.md` (in-tree: `specs/<slug>/PLAN.md`)
+   exists. If it does not, stop and tell
    the user to run `/devloop:plan <feature-name>` first — implement needs a task plan to work from.
 
-3. **Dispatch the `implementer` agent** via Task, passing `<slug>` **and the `heal` token if present**.
-   The agent reads its own bounded working set (PLAN + the SPEC criteria each task covers + the code it
+3. **Arm the stage guard, then dispatch the `implementer` agent.** Two separate shell tool calls, in order —
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/state-clear.mjs" .devloop/state/stage-active` then
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/atomic-write.mjs" --line implement --line <slug>
+   .devloop/state/stage-active` (never combine them — one Bash call chaining both with `&&`/`;`
+   COUNTS as combining: `hooks/scripts/stage-guard.mjs` denies a rewrite of a live marker, so a
+   single marker-write call would be denied outright under a stale marker and the agent would then
+   run under whatever stage that marker names).
+   <!-- hardened: named exact string (a live driver chained the clear and arm calls in one shot) -->
+   While armed, the hook enforces
+   the implement-stage freeze — implement may not write anything under `specs/<slug>/`. Run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/config-get.mjs" implementer` — a printed value becomes the
+   Task call's `model` parameter; empty output means omit `model` entirely (never pass a literal
+   `inherit`). Then dispatch the
+   `implementer` agent via Task, passing `<slug>` **and the `heal` token if present**, and
+   `feature-root=<FR>` (the absolute path; omit the argument entirely when in-tree). The agent reads
+   its own bounded working set (PLAN + the SPEC criteria each task covers + the code it
    touches — plus `VERIFY.md` in heal mode) and writes code, tests, and commits. Do not read the PLAN
    or write code in this context — let the agent own that.
-   <!-- DEFERRED(Phase 5): isolation: worktree + baseRef: head; implement on the current tree for now. -->
 
-4. **On return, check the result.** Surface the agent's summary (tasks completed, tdd/standard split,
+4. **Clear the stage guard** (`node "${CLAUDE_PLUGIN_ROOT}/scripts/state-clear.mjs" .devloop/state/stage-active`) — on the agent's normal return or
+   any error, and **before** doing anything else in this step, including surfacing a REGATE line: the
+   marker (and its write freeze) must never still be live once the driver acts on the discovery.
+   **Then check the result.** Surface the agent's summary (tasks completed, tdd/standard split,
    commits, any risks). If the agent reports a task it could **not** drive to GREEN — or a test
    command that errors — stop and surface it; a failed task is a BLOCK, not something to paper over.
    If instead the agent returned a **`REGATE <spec-invalidating|plan-only>: …`** line, surface it

@@ -9,6 +9,7 @@ allowed-tools:
   - Glob
   - Grep
   - Bash
+  - PowerShell
   - Task
   - AskUserQuestion
 ---
@@ -62,6 +63,9 @@ the available tools (a call returns `No such tool available: AskUserQuestion`).
 
 3. **Snapshot, then dispatch the learner agent.** First capture the pre-dispatch snapshot —
    `git status --porcelain -- docs/learn .devloop/CONSTITUTION.md` — step 6's revert baseline. Then
+   run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config-get.mjs" learner` — a printed value becomes the
+   Task call's `model` parameter; empty output means omit `model` entirely (never pass a literal
+   `inherit`). Then
    dispatch (Task) the `learner` agent, **once, no fan-out** (one repo, one coherent picture;
    parallel learners would re-read the same tree for no wall-clock win at agent-count cost), with:
    - **mode** — `first` (no stamped docs exist) or `refresh` (the stale-doc list + drift evidence
@@ -80,26 +84,37 @@ the available tools (a call returns `No such tool available: AskUserQuestion`).
      in the report, unwritten.
 
    Append or edit only **learn's own lines** — never rewrite a user-authored principle. If
-   `.devloop/CONSTITUTION.md` ends with init's old brownfield deferral comment — the HTML comment containing
-   `brownfield LEARN pass + code-graph enrich this from the existing repo` (pre-slice-2 init wrote
-   it as the file's last line) — remove that line: this pass keeps the promise it deferred. "Not
-   constitution bulk": principles stay one-line disciplines; anything descriptive belongs in the
-   `docs/learn/` reference docs, never appended here as text.
+   `.devloop/CONSTITUTION.md` ends with init's old brownfield deferral comment — the HTML comment
+   `<!-- brownfield LEARN pass + code-graph enrich this from the existing repo -->` (older init versions
+   wrote it as the file's last line) — remove that line:
+   ```
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/remove-line.mjs" .devloop/CONSTITUTION.md "<!-- brownfield LEARN pass + code-graph enrich this from the existing repo -->"
+   ```
+   This pass keeps the promise it deferred. "Not constitution bulk": principles stay one-line
+   disciplines; anything descriptive belongs in the `docs/learn/` reference docs, never appended
+   here as text.
 
-5. **Commit — the invariant's fourth site (slice 1's commit-ownership rule).** `git add` **only**
-   the stamped docs the learner wrote/refreshed this pass plus `.devloop/CONSTITUTION.md` when step 4
-   changed it — by path, **never** `-A`/`.` (a foreign `docs/learn/` file, or the user's own dirty
-   tree, is never swept in). Then:
-   `git diff --cached --quiet || git commit -m "chore(learn): <first pass|refresh> reference docs"`.
-   `chore` is tdd-gate-neutral by construction. Hybrid-by-mode: interactive confirms the commit;
-   autonomous commits and notifies. Then report: docs written / refreshed / fresh-kept /
-   kept-foreign, principles applied / suggested, the stamp SHA, and the next-step hint.
+   <!-- DEFERRED(Phase 6): attended-only CLAUDE.md stewardship — learn may additionally propose a lean root CLAUDE.md skeleton (pointing at docs/learn/ + CONSTITUTION); the user applies, learn never writes it. -->
+
+5. **Commit — the invariant's fourth site (the commit-ownership rule).** Run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path <doc> -m "chore(learn): <first pass|refresh> reference docs"`,
+   repeating `--path <doc>` once per stamped doc the learner wrote/refreshed this pass, plus
+   `--path .devloop/CONSTITUTION.md` when step 4 changed it — by path, **never** `-A`/`.` (a
+   foreign `docs/learn/` file, or the user's own dirty tree, is never swept in). Exit 0 covers both
+   committed and nothing-to-commit; nonzero = real git failure, stop and surface it. `chore` is
+   tdd-gate-neutral by construction. Hybrid-by-mode: interactive confirms the commit; autonomous
+   commits and notifies. Then report: docs written / refreshed / fresh-kept / kept-foreign,
+   principles applied / suggested, the stamp SHA, and the next-step hint.
 
 6. **Failure discipline — learn's outputs never linger uncommitted.** If the pass aborts anywhere
    after the step-3 snapshot (a learner error, a step-4 merge failure), revert **exactly the
    delta** against that snapshot — not a stamp-based cleanup: `git checkout --` every tracked file
    newly modified since it (`.devloop/CONSTITUTION.md` included — it is always tracked, init created it),
-   and delete every untracked file that newly appeared under `docs/learn/`. Anything already dirty
+   then run
+   ```
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/untracked-sweep.mjs" docs/learn
+   ```
+   to delete every untracked file that newly appeared under `docs/learn/`. Anything already dirty
    *before* dispatch is the user's — leave it untouched. Delta-not-stamp is deliberate: a buggy
    learner that writes an **unstamped** or foreign-named file would evade a stamp-based
    enumeration, and `.devloop/CONSTITUTION.md` carries no stamp at all — the snapshot delta is the one

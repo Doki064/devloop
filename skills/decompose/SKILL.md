@@ -9,6 +9,7 @@ allowed-tools:
   - Glob
   - Grep
   - Bash
+  - PowerShell
   - AskUserQuestion
 ---
 
@@ -50,10 +51,14 @@ to one repo may merge into one slice. A source with no meaningful decomposition 
 slice — that is allowed, and is functionally the same end-state as a `--from` import.
 
 For each candidate slice:
-- Derive a slug (lowercase, hyphens — discuss's slugify shape) — never `active` or `heal-active`
-  (reserved machine-state slugs); a collision suffixes `-feature`.
-- Read `.devloop/ROADMAP.md`'s existing slugs **and `Glob` the existing `specs/*/` directories** — flag any
-  collision: sibling-vs-sibling, against a pre-existing row, or against an on-disk feature dir. A
+- Derive a slug (lowercase, hyphens — discuss's slugify shape) — never `active`, `heal-active`,
+  `stage-active`, or `kill` (reserved machine-state slugs); a collision suffixes `-feature`.
+- Read `.devloop/ROADMAP.md`'s existing slugs **and `Glob` the existing `specs/*/` and
+  `.devloop/worktrees/*/specs/*/` directories** — flag any
+  collision: sibling-vs-sibling, against a pre-existing row, or against an on-disk feature dir (either
+  root — a driven-but-unshipped feature's `specs/<slug>/` has already migrated into its worktree, so
+  the main-root glob alone would miss it; a stray unregistered worktree dir false-positiving a
+  collision is the safe direction, no registration check needed). A
   discussed-but-unspecced feature has `specs/<slug>/` but no row yet (spec mints the row), so a
   row-only scan would seed a foreign `## Source` into a live feature — and a wholesale `Write` there
   clobbers a discuss-written `## Source` or a spec-written `## AC mapping`.
@@ -103,9 +108,9 @@ must be complete first). Exit 0, or fix the printed violation and re-run.
 
 Commit once, scoped to the feature (not per-slug — this is a single batch commit):
 ```
-git add .devloop/ROADMAP.md && git diff --cached --quiet || git commit -m "chore(<feature>): mint planned ROADMAP rows"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path .devloop/ROADMAP.md -m "chore(<feature>): mint planned ROADMAP rows"
 ```
-The guard makes a no-change re-run a no-op instead of an empty-commit error. Rows are committed
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it. Rows are committed
 **before** any per-slice seed so an interruption after this step leaves committed rows with a missing
 snapshot — recoverable and visible — rather than the reverse.
 
@@ -116,7 +121,7 @@ in `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`: the source refer
 path, or an inline-content marker when there was none) followed by that slice's **subset** of the
 source content, snapshotted **inside a fenced code block** so `## Source` contains no raw `^## `
 lines (an unfenced source heading ends the section early and silently truncates it for every
-boundary-following reader — spec's re-authoring read, drive's 2a `sed` range, a later re-import's
+boundary-following reader — spec's re-authoring read, drive's 2a section-match range, a later re-import's
 replace-in-place). The subset is its own In-Scope portion and the acceptance criteria that belong to
 it — exactly the ACs assigned to that slice in the confirmed step-2 partition — never the whole
 source. An over-broad seed produces over-broad acceptance criteria when that slice is later driven;
@@ -124,8 +129,9 @@ each sibling's snapshot must be its own bounded evidence, not a copy of the pare
 
 Commit each slice's seed independently, scoped to the slug:
 ```
-git add specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m "chore(<slug>): import snapshot"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path specs/<slug>/IMPORT.md -m "chore(<slug>): import snapshot"
 ```
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it.
 
 ## Step 5 — stop at scaffold
 

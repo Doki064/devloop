@@ -9,6 +9,7 @@ allowed-tools:
   - Glob
   - Grep
   - Bash
+  - PowerShell
   - AskUserQuestion
 ---
 
@@ -24,25 +25,37 @@ This is the convergent stage: narrow the feature down to what "done" provably me
 ## Inputs
 
 The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when empty
-(model-invoked). Slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active`
-(reserved machine-state slugs); a collision suffixes `-feature`. Then gather the bounded working set — read
+(model-invoked). Slugify it (lowercase, hyphens) → `<slug>` — never `active`, `heal-active`,
+`stage-active`, or `kill` (reserved machine-state slugs); a collision suffixes `-feature`.
+
+**Resolve the feature root.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-root.mjs" <slug>` once,
+right after slugifying: its printed stdout is `<FR>`, an absolute path to a registered worktree; empty
+output means the feature is in-tree (`<FR>` = the repo root — today's paths, unqualified); exit code 2
+means the directory exists but isn't a registered worktree — stop and surface `feature-root.mjs`'s own
+message rather than guessing a root. Every `specs/<slug>/…`, `.devloop/ROADMAP.md`, and
+`.devloop/CONSTITUTION.md` path below is `<FR>/…` when FR resolved to a worktree; `commit-if-staged`
+calls additionally gain `--root <FR>` (its own `--path` stays relative, as today) — both are omitted
+entirely when FR is empty. `.devloop/state/` reads are never FR-seated; they
+stay at the repo root regardless.
+
+Then gather the bounded working set — read
 only what informs this feature, never the whole project:
 
-- `specs/<slug>/INTENT.md` and `specs/<slug>/RESEARCH.md` if present (from earlier stages) — they
+- `<FR>/specs/<slug>/INTENT.md` and `<FR>/specs/<slug>/RESEARCH.md` if present (from earlier stages) — they
   carry the goal, open questions, and findings to formalize.
-- `specs/<slug>/IMPORT.md` if present (an imported or decomposed feature) — its
+- `<FR>/specs/<slug>/IMPORT.md` if present (an imported or decomposed feature) — its
   `## Source` section is the foreign spec's evidence to re-author from (never copy) into this SPEC's
   acceptance criteria; see step 2's import re-authoring rule. Its `## AC mapping` table is this
   skill's own Output write, not an input — **except on a re-spec**, where the *pre-replacement*
   mapping is read as provenance (which existing `AC-N` came from which source ordinal) before Output
   overwrites it; see step 2's re-import re-authoring rule.
-- `specs/<slug>/ASSUMPTIONS.md` if present — defaults already chosen (autonomous discuss, or the
+- `<FR>/specs/<slug>/ASSUMPTIONS.md` if present — defaults already chosen (autonomous discuss, or the
   triage record-as-assumption filter). **Treat each entry as given**: formalize it into the SPEC;
   never re-ask the user what an `A<N>` already decided (re-asking defeats autonomous mode — ship
   surfaces the whole file for human confirmation later). A not-required / out-of-scope assumption
   formalizes as a `## Out of scope` line, never an `AC-N`.
-- `.devloop/CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
-- `.devloop/ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
+- `<FR>/.devloop/CONSTITUTION.md` if present — the project's thin conventions doc to respect while specifying.
+- `<FR>/.devloop/ROADMAP.md` if present — find this feature's row for its declared **Boundary** (scope edges) and
   **depends[]** (upstream features whose SPECs constrain this one). Row exists → treat these as
   given, ask the user only to fill what the roadmap leaves open. If the row's `status` is `planned`
   (the first drive of a slice earlier carved out by decomposition or import), this is the
@@ -57,11 +70,11 @@ only what informs this feature, never the whole project:
   after the Goal is established, not during input gathering), `risk` = author judgment (low/med/high), `depends`
   from INTENT/known rows (`[]` default), `Boundary` = the same user/INTENT ask that exists today — now
   recorded durably instead of asked-and-discarded. A later **revision** that changes Goal or Boundary
-  updates the row via the same write path. `.devloop/ROADMAP.md` absent (standalone spec on an un-inited repo) →
+  updates the row via the same write path. `<FR>/.devloop/ROADMAP.md` absent (standalone spec on an un-inited repo) →
   today's behavior, ask for the boundary — spec never creates the file; init is the only file creator,
   spec only appends/updates rows.
-- `specs/<slug>/SPEC.md` if it already exists — never silently overwrite a contract. Ask whether to
-  **revise or replace** only while no downstream consumer exists (no `specs/<slug>/PLAN.md` and no
+- `<FR>/specs/<slug>/SPEC.md` if it already exists — never silently overwrite a contract. Ask whether to
+  **revise or replace** only while no downstream consumer exists (no `<FR>/specs/<slug>/PLAN.md` and no
   implementation commits for the slug). Once downstream artifacts trace to `AC-N`s, **revise — never
   replace** (replace orphans the trace matrix + the TDD commit history). Under a re-gate the downstream
   exists by definition → always revise; see the revision note in the Process below.
@@ -166,6 +179,9 @@ only what informs this feature, never the whole project:
    - **add** — at the next free `AC-N` **above the highest ever used** — a whole-file scan that counts `(was AC-N)` notes too.
    - **withdraw** — relocate the criterion out of `## Acceptance criteria` to `## Out of scope` as an
      unbolded `- (was AC-N) <what + why withdrawn>` note (the ID stays in-file so it can never be reused).
+   - **re-admit** — an `## Out of scope` line is removed only by minting a **new** `AC-N` covering
+     what it excluded, with an unbolded `(readmits: …)` sub-line; a withdrawn ID is never reused
+     for the readmission.
 
    That SPEC contract is the source of truth — on any divergence it wins.
 
@@ -188,7 +204,7 @@ only what informs this feature, never the whole project:
    vague-criteria rejection above, which polices only form). An item already recorded as a
    not-required ASSUMPTIONS entry is already-named — record it under `## Out of scope`, never mint
    an `AC-N` for it in this pass.
-   <!-- Reconciled with the triage coverage taxonomy (Phase 3): these four axes are the finer-grained *completeness* hunt inside what triage covers coarsely as edge/failure + constraints *uncertainty*. Spec keeps this sweep as the convergent last-check — triage asks "is this area unclear?", spec asks "is every implied criterion written?" — different questions, deliberately both kept. -->
+   <!-- Reconciled with the triage coverage taxonomy: these four axes are the finer-grained *completeness* hunt inside what triage covers coarsely as edge/failure + constraints *uncertainty*. Spec keeps this sweep as the convergent last-check — triage asks "is this area unclear?", spec asks "is every implied criterion written?" — different questions, deliberately both kept. -->
 
 5. **Self-check before writing.** Confirm every criterion has an EARS form, a check-method tag, and an
    ID, and that the completeness sweep ran. If one genuinely cannot be mechanically checked (e.g.
@@ -196,7 +212,7 @@ only what informs this feature, never the whole project:
 
 ## Output
 
-Write `specs/<slug>/SPEC.md` in the exact schema and pass its Definition of Done — both defined in
+Write `<FR>/specs/<slug>/SPEC.md` in the exact schema and pass its Definition of Done — both defined in
 `${CLAUDE_PLUGIN_ROOT}/skills/spec/references/SPEC.md`. That file is the single source of
 truth for the format; follow it rather than improvising sections.
 
@@ -204,38 +220,45 @@ Keep it lean — a spec is a contract, not an essay. Every line must be somethin
 planner will act on. Keep the `**AC-N** [tag]:` bullet format exact: downstream stages parse it
 mechanically to build the criterion ↔ test trace matrix.
 
-**Self-check after writing** — when `specs/<slug>/INTENT.md` exists, run
-`node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md stage=spec` — exit 0,
+**Self-check after writing** — when `<FR>/specs/<slug>/INTENT.md` exists, run
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs <FR>/specs/<slug>/INTENT.md stage=spec` — exit 0,
 or fix the printed violations and re-run. This is the mechanical half of the DoD's terminal
 Q-join: an INTENT question resolved nowhere (no Answer, no RESEARCH Finding, no ASSUMPTIONS
 entry) must be carried into this SPEC as a `[NEEDS CLARIFICATION: … (Q<N>)]` entry or a `manual`
 AC citing its `Q<N>`. No INTENT.md → skip the command (nothing to join).
 
 **After any ROADMAP mint or update**, run
-`node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs .devloop/ROADMAP.md` — exit 0, or fix the printed
-violation and re-run. Then commit the row, scoped: `git add .devloop/ROADMAP.md && git diff --cached
---quiet || git commit -m "chore(<slug>): mint/update ROADMAP row"` — the guard makes a no-change
-re-run (e.g. a re-gate re-spec with unchanged Goal/Boundary) a no-op instead of an empty-commit
-error (drive's artifact-commit idiom). This is the **ROADMAP
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/roadmap-lint.mjs <FR>/.devloop/ROADMAP.md` — exit 0, or fix the printed
+violation and re-run. Then commit the row, scoped (`--root <FR>` omitted when FR is empty):
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path .devloop/ROADMAP.md -m "chore(<slug>): mint/update ROADMAP row" --root <FR>
+```
+Exit 0 covers both committed and nothing-to-commit (e.g. a re-gate re-spec with unchanged
+Goal/Boundary) — a no-op instead of an empty-commit error (drive's artifact-commit idiom); nonzero =
+real git failure, stop and surface it. This is the **ROADMAP
 commit-ownership invariant**: whoever mutates the row commits it immediately — an uncommitted
 tracked-file mutation is not doctor machine-noise the way an untracked `.done` marker is, and
 would otherwise wedge an unattended resume. Standalone (no driver): interactive by definition, so
 ask before this commit; declined → report the uncommitted mutation and leave it to the user.
 
-**When `IMPORT.md` exists**, write its `## AC mapping` section at this same exit point — one row per
-source AC, in the pinned cross-builder form (drive's safety gate greps it, so match this exactly):
+**When `<FR>/specs/<slug>/IMPORT.md` exists**, write its `## AC mapping` section at this same exit point — one row per
+source AC, in the pinned cross-builder form (drive's safety gate section-matches it, so match this
+exactly):
 for a `covered`/`narrowed` row `- **AC-<devloop-n> ← <source-ordinal>:** <state>` (LHS is the
 covering devloop AC's number); for an `out-of-repo` row `- **(none) ← <source-ordinal>:** out-of-repo`
 (no devloop AC minted, LHS is the literal `(none)`) — `<state>` per the coverage step 2 tracked. **On a re-spec** (a `## AC mapping` already exists after
 a re-import), **replace that section in place** — `IMPORT.md` carries exactly one `## AC mapping`;
-appending a second heading leaves the stale prior mapping ahead of it, and drive's 2a `sed -n '/^## AC
-mapping/,/^## /p'` greps from the first heading, silently hiding a narrowed row behind a stale
+appending a second heading leaves the stale prior mapping ahead of it, and drive's 2a section-match
+reads from the first heading to the next `## ` boundary, silently hiding a narrowed row behind a stale
 `covered` one. Every source AC gets a row, including one withdrawn to
 `## Out of scope` — never a silent drop, that silent drop is exactly the safety gap drive's gate exists
 to catch. Commit it immediately, the same commit-ownership invariant as the ROADMAP row above
 (IMPORT.md is DURABLE — tracked and retained regardless of the process-docs retention policy drive
-checks at ship-side commit): `git add specs/<slug>/IMPORT.md && git diff --cached --quiet || git
-commit -m "docs(<slug>): AC mapping"`.
+checks at ship-side commit; `--root <FR>` omitted when FR is empty):
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path specs/<slug>/IMPORT.md -m "docs(<slug>): AC mapping" --root <FR>
+```
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it.
 
 ## Handoff
 

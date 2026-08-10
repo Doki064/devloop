@@ -47,11 +47,12 @@ a faithful excerpt for a large source) — this is the byte base a later re-impo
 value in git history is the durable inter-import diff). The snapshot body is always wrapped in a
 **fenced code block**, so `## Source` contains no raw `^## ` lines: fencing preserves the bytes
 verbatim while keeping this file's two-section `^## ` boundary intact for every reader (spec's
-section read, drive's 2a `sed` range, a re-import's replace-in-place). An unfenced source heading
+section read, drive's 2a `section-match.mjs` section read, a re-import's replace-in-place). An
+unfenced source heading
 ends the section early and silently truncates the snapshot.
 
-**`## AC mapping` row form is NORMATIVE** — drive's safety gate greps this heading and the `<state>`
-token byte-exact; a drift breaks the gate. One row per source AC:
+**`## AC mapping` row form is NORMATIVE** — drive's safety gate matches this heading and the `<state>`
+token byte-exact via `section-match.mjs`'s named checks; a drift breaks the gate. One row per source AC:
 `- **AC-<devloop-n> ← <source-ordinal>:** <state>`, where `<devloop-n>` is the covering devloop AC's
 number for `covered`/`narrowed`, or the literal `(none)` for `out-of-repo` (no devloop AC is minted
 for out-of-scope behavior); `<source-ordinal>` is the source AC's own identifier exactly as it
@@ -87,6 +88,6 @@ simply has no row — nothing to withdraw.
       in-enum.
 - [ ] No source AC silently absent from `## AC mapping` — every source ordinal accounted for.
 - [ ] Exactly one `## Source` and exactly one `## AC mapping` section (a re-import/re-spec replaces in
-      place, never appends). An appended `## AC mapping` duplicate lets drive's 2a `sed` grep the stale
-      prior section; an appended `## Source` duplicate lets spec re-author from the stale first
+      place, never appends). An appended `## AC mapping` duplicate lets drive's 2a section-match read
+      the stale prior section; an appended `## Source` duplicate lets spec re-author from the stale first
       snapshot — both silent-pass a divergence.

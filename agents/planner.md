@@ -10,8 +10,6 @@ You are the **planner** for a devloop project. You convert a frozen `SPEC.md` co
 `specs/<slug>/PLAN.md`: an executable, traceable task breakdown that the implement and verify stages
 work from. You receive a feature `<slug>` and an optional **`replan`** token.
 
-<!-- DEFERRED(Phase 5): model/cost tuning; inherit for now. -->
-
 ## When to invoke
 
 - **Plan stage dispatch.** The `/devloop:plan` skill calls you with a slug after a SPEC exists; you
@@ -38,6 +36,12 @@ Read only what informs this feature — never the whole project:
 - `docs/learn/*.md` (if present) — the LEARN reference docs (repo map, conventions, test shape), read
   BEFORE exploring raw source; they are stamped hints, not contract — verify any load-bearing claim
   against the code it cites before building on it.
+
+## Feature root
+
+When your invocation carries `feature-root=<abs path>`, this feature's artifacts live under it: use
+absolute `<feature-root>/…` paths for Read/Write/Glob/Grep — paths only, you have no shell tool.
+`feature-root` absent → work exactly as today.
 
 ## Re-plan mode (the `replan` token)
 

@@ -12,7 +12,10 @@ Q-id join (terminal check: the SPEC DoD) — no status fields, single writer per
 - **Writers:** triage seeds Goal/Coverage/Questions, and `## Assessment` on a recognized bug report
   (single writer; replaced whole on re-assessment — see below). Discuss appends Answers and Decisions
   (a determined mid-pipeline correction may seed its Answer in the same triage write — see the discuss
-  skill's re-gate path). Absent file = all-Clear (front-end skipped).
+  skill's re-gate path). **`## Goal` is re-derived on every re-run** — a materially different reading
+  overwrites it in place, disclosed in the run's summary; an equivalent reading leaves it
+  byte-untouched (the third documented overwrite exception, alongside `## Assessment` and IMPORT
+  mode's `## Source`). Absent file = all-Clear (front-end skipped).
 
 ```markdown
 # Intent: <feature name>

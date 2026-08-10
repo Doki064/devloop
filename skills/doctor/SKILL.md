@@ -5,6 +5,8 @@ argument-hint: "[<feature-name>] [--fix]"
 allowed-tools:
   - Read
   - Task
+  - Bash
+  - PowerShell
 ---
 
 # doctor — diagnose pipeline health (reasoning-blind)
@@ -18,8 +20,8 @@ sees only the verdict + what was fixed, never the scan noise.
 
 1. **Resolve the slug.** The invocation arguments (`$ARGUMENTS` when slash-invoked) carry the optional
    feature name plus flags. If a feature name was given (or is inferable from the conversation when
-   model-invoked), slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active`
-   (reserved machine-state slugs); a collision suffixes `-feature`. If
+   model-invoked), slugify it (lowercase, hyphens) → `<slug>` — never `active`, `heal-active`,
+   `stage-active`, or `kill` (reserved machine-state slugs); a collision suffixes `-feature`. If
    **none** was given, read `.devloop/state/active` (the in-flight pointer) and use its trimmed content as the
    slug. If there is no argument **and** no `.devloop/state/active`, stop and report: *"no active feature —
    pass a feature name (`/devloop:doctor <feature>`)."* Do not guess.
@@ -28,7 +30,13 @@ sees only the verdict + what was fixed, never the scan noise.
    fail-closed pre-resume posture (default `attended`, for a human-run diagnosis). The driver passes
    `--mode auto --fix`; a human typically runs with neither, or with `--fix` to repair.
 
-3. **Dispatch the `doctor` agent** via Task, passing `<slug>`, `mode`, and whether to `fix`. The agent
+3. **Dispatch the `doctor` agent** via Task, passing `<slug>`, `mode`, whether to `fix`, and
+   `feature-root=<FR>` — run `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-root.mjs" <slug>` once
+   first: its printed stdout is `<FR>`; empty means in-tree, omit the parameter entirely; exit code 2
+   means ambiguous — stop and surface `feature-root.mjs`'s own message rather than dispatching. Also
+   run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config-get.mjs" doctor` first — a printed value becomes
+   the Task call's `model` parameter; empty output means omit `model` entirely (never pass a literal
+   `inherit`). The agent
    runs the scanner and owns the classification — do not read markers or run git in this context.
 
 4. **On return, surface the verdict.** Report the agent's summary: the verdict (`CLEAN`/`ISSUES`/`BLOCK`),
@@ -38,6 +46,8 @@ sees only the verdict + what was fixed, never the scan noise.
    - an unresolved stale marker needs `--fix`
 
    Surface a `BLOCK` plainly — never paper over it.
+
+<!-- DEFERRED(Phase 6): attended-only CLAUDE.md stewardship — doctor may propose lean root/layered-subdir CLAUDE.md refactors and carry a review-cadence staleness field; auto mode stays report-only. -->
 
 ## Handoff
 

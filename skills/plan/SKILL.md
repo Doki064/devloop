@@ -5,6 +5,8 @@ argument-hint: "<feature-name> [replan]"
 allowed-tools:
   - Glob
   - Task
+  - Bash
+  - PowerShell
 ---
 
 # plan — turn the SPEC into a task plan
@@ -16,36 +18,50 @@ context hygiene — the detailed reasoning stays out of this conversation; only 
 ## Process
 
 1. The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when
-   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active` or
-   `heal-active` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
+   empty (model-invoked). **Slugify** it (lowercase, hyphens) → `<slug>` — never `active`,
+   `heal-active`, `stage-active`, or `kill` (reserved machine-state slugs); a collision suffixes `-feature`. Parse an optional
    **`replan`** token from the arguments. The driver's plan-review→re-plan loop passes it when
    REVIEW.md findings warrant a revised plan; a re-gate re-entry passes it with a discovery text.
    Absent by default → a normal first plan. Keep any **discovery text** stated alongside `replan` —
    step 3 forwards it to the agent as a finding source.
 
-2. **Check the precondition.** Confirm `specs/<slug>/SPEC.md` exists. If it does not, stop and tell
+   **Resolve the feature root.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-root.mjs" <slug>`
+   once, right after slugifying: its printed stdout is `<FR>`, an absolute path to a registered
+   worktree; empty output means the feature is in-tree (`<FR>` = the repo root — today's paths,
+   unqualified); exit code 2 means the directory exists but isn't a registered worktree — stop and
+   surface `feature-root.mjs`'s own message rather than guessing a root. Every `specs/<slug>/…` path
+   below is `<FR>/…` when FR resolved to a worktree. `.devloop/state/<slug>.plan.snap` and
+   `config-get` calls are never FR-seated; they stay at the repo root regardless.
+
+2. **Check the precondition.** Confirm `<FR>/specs/<slug>/SPEC.md` exists. If it does not, stop and tell
    the user to run `/devloop:spec <feature-name>` first — plan requires a contract to plan against.
 
 3. **Dispatch the `planner` agent** via Task, passing `<slug>` **and the `replan` token if present**,
    **plus any discovery text stated with it** (the agent treats REVIEW.md and/or the discovery as
-   its finding sources). The agent reads its own bounded working set (SPEC +
+   its finding sources) **and `feature-root=<FR>`** (omit the parameter entirely when FR is
+   empty/in-tree). First run `node "${CLAUDE_PLUGIN_ROOT}/scripts/config-get.mjs" planner` — a
+   printed value becomes the Task call's `model` parameter; empty output means omit `model` entirely
+   (never pass a literal `inherit`). The agent reads its own bounded working set (SPEC +
    CONSTITUTION + ROADMAP + dependency SPECs — plus `REVIEW.md` in re-plan mode when present) and writes
-   `specs/<slug>/PLAN.md` per the schema in `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/PLAN.md`. Do
+   `<FR>/specs/<slug>/PLAN.md` per the schema in `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/PLAN.md`. Do
    not read the SPEC or draft tasks in this context — let the agent own that.
 
 4. **On return, check the result.** If the agent returned a **`REGATE spec-invalidating: …`** line
    (a finding only a contract change can satisfy — it stopped before emitting a plan), surface it
    **verbatim** and route: tell the user to run `/devloop:discuss <feature-name>` and include the
    REGATE line's discovery in the invocation (the planner never emits `REGATE plan-only` — it owns
-   the plan). Otherwise confirm `specs/<slug>/PLAN.md` exists and surface the agent's summary (task
+   the plan). Otherwise confirm `<FR>/specs/<slug>/PLAN.md` exists and surface the agent's summary (task
    count, tdd/standard split, any coverage gaps or risks); if the agent reported a **coverage gap**
    (a SPEC criterion no task covers), stop and surface it — an orphan requirement is a BLOCK, not
    something to paper over. Run step 5's self-check before stopping: the lint confirms the gap is
    recorded under `## Coverage gaps` (an explicit named hole), never silently dropped.
 
-5. **Self-check before declaring the plan complete** — when `specs/<slug>/INTENT.md` exists, run
-   `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md stage=plan` (INTENT is
+5. **Self-check before declaring the plan complete** — when `<FR>/specs/<slug>/INTENT.md` exists, run
+   `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs <FR>/specs/<slug>/INTENT.md stage=plan
+   snap=.devloop/state/<slug>.plan.snap` (INTENT is
    the first arg; PLAN.md and SPEC.md are read as its siblings) — exit 0, or fix the PLAN and re-run.
+   The explicit `snap=` path keeps the snap-diff checks live under worktree mode — the snap is always
+   main-root (step 1's seat rule above), never derivable from the FR-seated INTENT path.
    This byte-checks the AC→task trace matrix the PLAN DoD promises: every SPEC `AC-N` must appear in
    some task's `covers=[…]` or be recorded under `## Coverage gaps`, and every id inside a `covers=[…]`
    must be a real SPEC AC. A violation means **fix the PLAN** — add the covering task or an explicit

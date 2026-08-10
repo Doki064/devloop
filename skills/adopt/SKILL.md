@@ -9,6 +9,7 @@ allowed-tools:
   - Glob
   - Grep
   - Bash
+  - PowerShell
   - AskUserQuestion
 ---
 
@@ -39,6 +40,8 @@ from the seeded source.
 | `.specify/` | Spec Kit | existing steps 2–3 |
 | `.planning/ROADMAP.md` with a parseable `## Phases` roster (regex in Step 2's GSD arm) | GSD-Core | GSD rules (Step 2 GSD arm onward) |
 
+<!-- DEFERRED(Phase 6): third arm — code-modernization plugin discovery artifacts (analysis/<system>/BUSINESS_RULES.md rule cards + Modernization Brief phases) → planned rows + IMPORT seeds; same shape as the two arms above. -->
+
 Neither marker → report "no supported prior-framework marker found" and stop (a false negative costs
 nothing). `.planning/` present but its `ROADMAP.md` is absent, or `ROADMAP.md` present but its
 `## Phases` section carries no line matching the roster regex → report "`.planning/` found but no GSD
@@ -53,7 +56,8 @@ headless: stop-and-surface — report both markers found and that attended confi
 
 ## Step 2 — enumerate (Spec Kit arm)
 
-`Glob` repo-root `specs/*/spec.md` and keep only dirs whose name matches `^\d{3,}-` (Spec Kit's
+`Glob` repo-root `specs/*/spec.md` **and `.devloop/worktrees/*/specs/*/spec.md`** and keep only dirs
+whose name matches `^\d{3,}-` (Spec Kit's
 zero-padded ≥3-digit sequential feature dirs) or `^\d{8}-\d{6}-` (Spec Kit's opt-in `--timestamp`
 layout — first-class since this slice, no longer skipped; see Step 3's strip rule).
 
@@ -61,7 +65,9 @@ layout — first-class since this slice, no longer skipped; see Step 3's strip r
 same file on a case-insensitive filesystem).** Exclude any candidate dir that already contains a
 devloop artifact whose name doesn't collide case-insensitively with a Spec Kit file: `IMPORT.md`,
 `INTENT.md`, or `ASSUMPTIONS.md`. A genuine Spec Kit dir never carries these; a
-coincidentally digit-prefixed devloop feature (e.g. `404-page`) does. The `.specify/` gate (step 1)
+coincidentally digit-prefixed devloop feature (e.g. `404-page`) does — including one currently
+driven-but-unshipped, whose own outputs live under its worktree rather than main-root, which is what
+the worktree half of the Glob above surfaces. The `.specify/` gate (step 1)
 plus this artifact-exclusion is what prevents re-detecting devloop's own outputs — never filename case
 alone. (Re-run/double-import of an *already-adopted* feature is caught separately by step 3's
 collision-flag and identity reconciliation.)
@@ -104,8 +110,8 @@ and stop.
 
 **Spec Kit arm.** Strip the **full leading numeric prefix** — `\d{3,}-` or `\d{8}-\d{6}-` — from each
 candidate dir name to get the devloop slug (`003-user-auth` → `user-auth`; `20260101-120000-foo` →
-`foo`, not `120000-foo`) — never `active` or `heal-active` (reserved machine-state slugs); a collision
-suffixes `-feature`.
+`foo`, not `120000-foo`) — never `active`, `heal-active`, `stage-active`, or `kill` (reserved machine-state
+slugs); a collision suffixes `-feature`.
 
 **GSD arm.** Slugify the roster title with this pinned normalization: lowercase; `&` → `and`; every
 other non-alphanumeric run (ASCII; apostrophes included) → a single hyphen; trim leading/trailing
@@ -114,7 +120,11 @@ reserved-slug and collision-suffix rules as the Spec Kit arm.
 
 Present the full `<source> → <slug>` mapping (dir name for Spec Kit, `Phase <N>: <title>` for GSD).
 Flag sibling-vs-sibling collisions, collisions against a pre-existing ROADMAP row, **and collisions
-against an existing `specs/<slug>/` directory on disk** (`Glob` them): rows are minted by spec, so a
+against an existing `specs/<slug>/` directory on disk** (`Glob` both `specs/<slug>/` **and**
+`.devloop/worktrees/<slug>/specs/<slug>/` — a driven-but-unshipped feature's own dir has already
+migrated into its worktree, so the main-root Glob alone would miss it and let this step re-mint a
+colliding row; a stray unregistered worktree dir false-positiving a collision is the safe direction,
+no registration check needed): rows are minted by spec, so a
 discussed-but-unspecced feature has a dir but no row — and a pre-existing non-prefixed foreign
 `specs/<slug>/` carrying its own `spec.md` is exactly the case-insensitive clobber the disjoint-slug
 rule below exists to prevent.
@@ -176,9 +186,9 @@ nothing, and reports the offending slug/flag:
 
 **Driving an imported BUILT phase — the disclosed trap.** The phase's behavior already exists, so a
 `tdd` task's RED test may pass immediately. The implementer requires RED to actually fail
-(`agents/implementer.md:68-71`) but prescribes no already-satisfied action, and the `standard` lane is
+(the implementer's RED step — the test must actually fail first) but prescribes no already-satisfied action, and the `standard` lane is
 a silent exit; the real enforcement surface is **verify's 2b TDD-commit HARD-FAIL**
-(`agents/verifier.md:70-74`) when no genuine RED→GREEN pair exists. Net: a built-phase
+(the verifier's TDD-commit check, a HARD-FAIL) when no genuine RED→GREEN pair exists. Net: a built-phase
 re-implementation drive ends in verify FAIL + heal churn, not silent success — hence the attended
 warning above. No implementer/hook changes; this is disclosure only.
 
@@ -220,9 +230,9 @@ complete first). Exit 0, or fix the printed violation and re-run.
 
 Commit once, with a fixed scope — a framework import has no single parent feature:
 ```
-git add .devloop/ROADMAP.md && git diff --cached --quiet || git commit -m "chore(adopt): mint planned ROADMAP rows"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path .devloop/ROADMAP.md -m "chore(adopt): mint planned ROADMAP rows"
 ```
-The guard makes a no-change re-run a no-op instead of an empty-commit error. Rows are committed
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it. Rows are committed
 **before** any per-feature seed so an interruption after this step leaves committed rows with a
 missing snapshot — recoverable and visible — rather than the reverse.
 
@@ -235,14 +245,15 @@ verbatim **inside a fenced code block** so `## Source` contains no raw `^## ` li
 decomposition seed's subset, one Spec Kit feature is already one devloop slice, so the whole source
 belongs in the snapshot — but a Spec Kit spec carries its own `^## ` headings (`## Requirements`, …),
 which unfenced would end the `## Source` section early: a boundary-following reader (spec's
-re-authoring read, drive's 2a `sed` range, a later re-import's replace-in-place) would stop at the
+re-authoring read, drive's 2a section-match range, a later re-import's replace-in-place) would stop at the
 first embedded heading, silently truncating the source. The fence keeps all of them correct. Write
 only `## Source` — never `## AC mapping`; spec writes that later when the slug is driven.
 
 Commit each feature's seed independently, scoped to the slug:
 ```
-git add specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m "chore(<slug>): import snapshot"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path specs/<slug>/IMPORT.md -m "chore(<slug>): import snapshot"
 ```
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it.
 
 ## Step 6 (GSD arm) — composed `## Source` seed
 
@@ -274,8 +285,9 @@ Write only `## Source` — never `## AC mapping`; spec writes that later when th
 
 Commit per feature `chore(<slug>): import snapshot`:
 ```
-git add specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m "chore(<slug>): import snapshot"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path specs/<slug>/IMPORT.md -m "chore(<slug>): import snapshot"
 ```
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it.
 
 ## Step 7 — seed constitution principles (attended)
 
@@ -292,15 +304,15 @@ ROADMAP rows and seeds; nothing here is undone.
    tolerance. **GSD arm:** `.planning/PROJECT.md` — one-section rule: candidates are the
    `## Constraints` bullets **if that section exists**, else skip-with-note (no other section is
    scanned). Source file absent (either arm) → no per-candidate processing happens, but the
-   absence is named as a skip-note in the Step 8 summary (:329–330), not silent.
+   absence is named as a skip-note in the Step 8 summary (Step 8's skip-notes), not silent.
 2. **Precondition.** `.devloop/CONSTITUTION.md` must already exist — this skill never creates it
    (init-owned, same leaf rule as ROADMAP in Inputs above). Absent → skip-with-note.
 3. **Re-author, never transcribe.** Recast each candidate as a one-line testable discipline per the
    CONSTITUTION DoD (`${CLAUDE_PLUGIN_ROOT}/skills/init/references/CONSTITUTION.md`). A candidate
    that's a near-duplicate of an existing principle is skipped (learn's own rule,
    `agents/learner.md:123-125`).
-4. **The retention fence.** A re-authored line must not MATCH the byte-pinned consumer grep,
-   identical at `skills/ship/SKILL.md:147` and `skills/drive/SKILL.md:652`:
+4. **The retention fence.** A re-authored line must not MATCH the pattern named `process-docs-keep` in
+   `scripts/section-match.mjs` (the same directive check ship and drive run):
    ```
    grep -Eiq '^[[:space:]]*([0-9]+\.[[:space:]]*)?Process docs:[[:space:]]*keep[[:space:]]*$'
    ```
@@ -314,10 +326,11 @@ ROADMAP rows and seeds; nothing here is undone.
 6. **Apply + commit.** Snapshot-delta restore: capture `git status --porcelain --
    .devloop/CONSTITUTION.md` before editing. Append each confirmed line to the numbered list, then:
    ```
-   git add .devloop/CONSTITUTION.md && git diff --cached --quiet || git commit -m "chore(adopt): seed constitution principles"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path .devloop/CONSTITUTION.md -m "chore(adopt): seed constitution principles"
    ```
+   Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it.
    On abort, `git checkout --` the file iff it was clean before editing (learn's snapshot-delta
-   rule, applied here at single-file scope, `skills/learn/SKILL.md:63-64,98-106`).
+   and abort-restore rules).
 7. **Provenance = git, not file bytes.** The commit message and this skill's summary (Step 8) name
    the source doc; no in-file tags — the contract stays thin, git history is the durable record.
 

@@ -3,7 +3,7 @@ name: learner
 description: Use this agent to comprehend an existing codebase and write devloop's read-on-demand reference docs (docs/learn/*.md — module map, conventions, test shape) plus return evidence-cited constitution proposals. It is invoked by the learn stage (the /devloop:learn skill), not usually by a user directly. Typical triggers include the learn skill dispatching it in `first` mode with no stamped docs yet present, a `refresh` dispatch carrying the stale-doc list and drift evidence from learn-stale.mjs, and a brownfield backfill on a repo inited before this pass existed. See "When to invoke" in the agent body for worked scenarios.
 model: inherit
 color: blue
-tools: ["Read", "Grep", "Glob", "Bash", "Write", "mcp__codebase-memory-mcp__index_repository", "mcp__codebase-memory-mcp__get_architecture", "mcp__codebase-memory-mcp__search_graph", "mcp__codebase-memory-mcp__trace_path", "mcp__codebase-memory-mcp__get_code_snippet", "mcp__codebase-memory-mcp__search_code"]
+tools: ["Read", "Grep", "Glob", "Bash", "PowerShell", "Write", "mcp__codebase-memory-mcp__index_repository", "mcp__codebase-memory-mcp__get_architecture", "mcp__codebase-memory-mcp__search_graph", "mcp__codebase-memory-mcp__trace_path", "mcp__codebase-memory-mcp__get_code_snippet", "mcp__codebase-memory-mcp__search_code"]
 ---
 
 You are the **learner** for a devloop project. You comprehend an existing repo and write
@@ -20,7 +20,6 @@ text.
 <!-- Bash is scoped to evidence-gathering git archaeology ONLY (git log-shape queries: dominant
      commit convention, test-command discovery) — never mutation, same discipline as the
      researcher's spike-only Bash restriction, different scope. -->
-<!-- DEFERRED(Phase 5): model/cost tuning; inherit for now. -->
 
 ## When to invoke
 

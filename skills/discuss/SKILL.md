@@ -9,6 +9,7 @@ allowed-tools:
   - Glob
   - Grep
   - Bash
+  - PowerShell
   - AskUserQuestion
 ---
 
@@ -23,16 +24,35 @@ clear, the correct output is *nothing*: the skip is the no-op that lets the pipe
 ## Inputs
 
 The feature name is `$ARGUMENTS` (slash-invoked) or inferred from the conversation / asked when empty
-(model-invoked). Slugify it (lowercase, hyphens) → `<slug>` — never `active` or `heal-active`
-(reserved machine-state slugs); a collision suffixes `-feature`. Gather the bounded working set —
+(model-invoked). Slugify it (lowercase, hyphens) → `<slug>` — never `active`, `heal-active`,
+`stage-active`, or `kill` (reserved machine-state slugs); a collision suffixes `-feature`.
+
+**Resolve the feature root.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-root.mjs" <slug>` once,
+right after slugifying: its printed stdout is `<FR>`, an absolute path to a registered worktree; empty
+output means the feature is in-tree (`<FR>` = the repo root — today's paths, unqualified; this is what
+resolves on a fresh drive, since discuss runs before drive's step 1 creates the worktree — no
+special-casing needed, resolution alone handles it); exit code 2 means the directory exists but isn't a
+registered worktree — stop and surface `feature-root.mjs`'s own message rather than guessing a root.
+Every `specs/<slug>/…`, `.devloop/ROADMAP.md`, and `.devloop/CONSTITUTION.md` path below is `<FR>/…`
+when FR resolved to a worktree; `commit-if-staged` calls additionally gain `--root <FR>` (its own
+`--path` stays relative, as today) — both are omitted entirely when FR is empty. `.devloop/state/`
+reads/writes are never FR-seated; they stay at the repo root regardless.
+
+Gather the bounded working set —
 read only what informs this feature, never the whole project:
 
-- `specs/<slug>/INTENT.md` if it already exists — re-invocation **enriches, never clobbers**:
-  re-running triage appends only NEW questions (within the caps), continues Q-numbering at the next
-  free `Q<N>`, and never renumbers or rewrites existing entries.
-- `.devloop/ROADMAP.md` if present — this feature's row for its **Boundary** and **depends[]**; a pinned
+- `<FR>/specs/<slug>/INTENT.md` if it already exists — re-invocation **enriches, never clobbers**,
+  scoped to `## Questions`/`## Decisions`: re-running triage appends only NEW questions (within the
+  caps), continues Q-numbering at the next free `Q<N>`, and never renumbers or rewrites existing
+  entries. Three sections are the documented exceptions, each **replaced in place** on a re-run:
+  `## Goal` (re-derived every time — Phase 1 step 4 below), `## Assessment` (replaced whole on
+  re-assessment — step 2), and IMPORT mode's `## Source` (replaced on a re-import — Import mode
+  below). `## Coverage` sits between the two postures: its six category rows are **status-refreshed
+  in place** each triage run (one row per category — the contract's DoD forbids duplicate rows, and
+  a stale status would misreport the current read); rows are never deleted or renumbered.
+- `<FR>/.devloop/ROADMAP.md` if present — this feature's row for its **Boundary** and **depends[]**; a pinned
   boundary is a given, not a question.
-- `.devloop/CONSTITUTION.md` if present — conventions already decided there are never asked about.
+- `<FR>/.devloop/CONSTITUTION.md` if present — conventions already decided there are never asked about.
 - **A mid-pipeline discovery stated in the invocation** (a re-gate re-entry: a `REGATE
   spec-invalidating` discovery a later stage surfaced and the user forwarded here) — treat it as
   **triage evidence** and walk the taxonomy against it like any other input. It is ledger material by
@@ -65,26 +85,31 @@ Started` status — becomes a `Q<N>` candidate under whichever category its sect
 to `constraints`, or `edge/failure` when the marker is clearly a failure-mode gap, if the section
 doesn't map cleanly); same filtering rules as any other candidate (step 3).
 
-**Write.** The same write step (Phase 1, step 4) also writes `specs/<slug>/IMPORT.md` `## Source` —
+**Write.** The same write step (Phase 1, step 4) also writes `<FR>/specs/<slug>/IMPORT.md` `## Source` —
 the `--from` path plus a snapshot of the source content, exactly as read **inside a fenced code
 block** so `## Source` contains no raw `^## ` lines (a source's own headings, unfenced, would end the
 section early and silently truncate it for every boundary-following reader — spec's re-authoring
-read, drive's 2a `sed` range, a later re-import's replace-in-place) — regardless of the
+read, drive's 2a section-match range, a later re-import's replace-in-place) — regardless of the
 all-Clear outcome. The snapshot is what a later re-import replaces; its prior value stays in git
 history as the durable inter-import diff (there is no automated diff step).
 
 On a re-import (a `## Source` already exists for this slug), this write **replaces that section in
 place** with the new snapshot — one of the places discuss overwrites rather than enriches (like the
-`## Assessment` re-write below). `specs/<slug>/IMPORT.md` carries exactly one `## Source`.
+`## Assessment` re-write below). `<FR>/specs/<slug>/IMPORT.md` carries exactly one `## Source`.
 
 Schema and normative row form: `${CLAUDE_PLUGIN_ROOT}/skills/discuss/references/IMPORT.md`. Commit it
-guarded so an unchanged re-import is a clean no-op rather than an empty-commit error: `git add
-specs/<slug>/IMPORT.md && git diff --cached --quiet || git commit -m 'chore(<slug>): import
-snapshot'`.
+guarded so an unchanged re-import is a clean no-op rather than an empty-commit error (`--root <FR>`
+omitted when FR is empty):
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/commit-if-staged.mjs" --path specs/<slug>/IMPORT.md -m "chore(<slug>): import snapshot" --root <FR>
+```
+Exit 0 covers both committed and nothing-to-commit; nonzero = real git failure, stop and surface it.
 
-**Invalidate the stale consumers (re-import only).** After that commit, `rm -f
-.devloop/state/<slug>/research.done .devloop/state/<slug>/spec.done .devloop/state/<slug>/plan.done .devloop/state/<slug>/implement.done
-.devloop/state/<slug>.heal-replan .devloop/state/<slug>.plan-replan` — the downstream consumers of the evidence
+**Invalidate the stale consumers (re-import only).** After that commit:
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/state-clear.mjs" .devloop/state/<slug>/research.done .devloop/state/<slug>/spec.done .devloop/state/<slug>/plan.done .devloop/state/<slug>/implement.done .devloop/state/<slug>.heal-replan .devloop/state/<slug>.plan-replan
+```
+— the downstream consumers of the evidence
 just overwritten, so a later plain `/devloop:drive <slug>` re-enters at research/spec and re-authors
 against the revised source instead of resuming past it onto the stale mapping. **Not**
 `discuss.done`: this is the stage running, and presence-only semantics stay correct for that resume.
@@ -155,8 +180,15 @@ detection is never biased by the effort of answering.
    `route=user|research` · `affects=` · `split="<reading A> vs <reading B>"` · `[irreversible]`
    when reverting a wrong default would be expensive.
 
-4. **Write (or skip).** Four outcomes:
-   - **All six categories Clear** → write **nothing**; report "intent clear — proceed to spec".
+4. **Write (or skip).** **Goal re-derivation (re-run only):** when INTENT.md already exists, re-derive
+   `## Goal` from the current request/source before evaluating the four outcomes below — a materially
+   different reading (not a rewording) **overwrites `## Goal` in place**, the same replace-whole
+   posture as `## Assessment` and IMPORT's `## Source`, with a one-line disclosure surfaced in the
+   Handoff summary below; an equivalent reading leaves it byte-untouched. A first run has no prior
+   Goal to compare against, so this step is a no-op on a fresh INTENT.md. Four outcomes:
+   - **All six categories Clear** → write **nothing new** to Coverage/Questions/Answers (a Goal
+     overwrite from the re-derivation above, if any, still lands — and is disclosed); report
+     "intent clear — proceed to spec".
    - **Gaps found but every candidate filtered or assumed** → still write INTENT — the
      Partial/Missing coverage rows with their drop-notes, plus any ASSUMPTIONS entries — with no
      Q&A round. The coverage record is the point; all-filtered is not all-Clear.
@@ -165,8 +197,9 @@ detection is never biased by the effort of answering.
      `## Assessment` — even when all six categories are Clear. This overrides the "write nothing"
      outcome above, because the assessment record is the point. `## Questions` is included only if
      candidates actually survived filtering, same as any feature. On re-assessment, `## Assessment`
-     is **replaced whole, never appended** — the one exception to this file's "re-invocation
-     enriches, never clobbers" rule (Inputs, above). See the INTENT.md contract for why.
+     is **replaced whole, never appended** — one of the three documented replace-in-place
+     exceptions to this file's "re-invocation enriches, never clobbers" rule, alongside `## Goal`
+     and IMPORT's `## Source` (Inputs, above). See the INTENT.md contract for why.
 
    **Record decisions.** A choice that is *settled* — not open — lands as a `## Decisions` `D<N>`
    entry (the decision + a one-line rationale), append-only, IDs never reused. This includes a
@@ -202,7 +235,7 @@ detection is never biased by the effort of answering.
      revision (spec reads the whole INTENT, Coverage included).
 
 5. **Self-check after every write:**
-   `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs specs/<slug>/INTENT.md` — exit 0 or fix the
+   `node ${CLAUDE_PLUGIN_ROOT}/scripts/intent-lint.mjs <FR>/specs/<slug>/INTENT.md` — exit 0 or fix the
    printed violations and re-run before moving on. This also covers the `## Assessment` write for a
    recognized bug.
 
@@ -243,5 +276,6 @@ State the next step: unresolved `route=research` questions remain → `/devloop:
 (skip under the driver): tell the user to run `/clear` (or start a new session) for fresh context
 before the next devloop command.
 
-Summarize: questions asked, answers recorded, decisions recorded, recorded determined corrections
-awaiting veto, assumptions taken (call out `[irreversible]` ones first), and what research must answer.
+Summarize: a Goal re-derivation (if any, disclosed first), questions asked, answers recorded,
+decisions recorded, recorded determined corrections awaiting veto, assumptions taken (call out
+`[irreversible]` ones first), and what research must answer.

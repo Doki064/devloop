@@ -30,7 +30,9 @@ This is the core quality move. Run **both**:
 - **A fresh-context adversarial reviewer** (a `general-purpose` subagent told to *be* the devloop
   reviewer — have it read and apply the methodology directives in `agents/reviewer.md` § "Review
   methodology"; don't re-list them here, the agent file is the source of truth). Fresh context
-  catches what your own is blind to.
+  catches what your own is blind to. **Charge it to propose cuts, not only gaps** — a reviewer
+  optimizes for its brief, so a brief asking only what is missing returns only additions, and a plan
+  fed by such rounds can only grow.
 - **Your own hand-review** applying the same directives with project depth the subagent lacks.
 
 **Convergence is the signal — but both passes are the same modality.** Where both independently flag
@@ -43,8 +45,32 @@ catches a wrong classification of environmental/runtime state; that needs execut
 a fresh reviewer can always find one more non-blocking nit (a rigid space, a codename leak). The real
 signal is: **blocking findings have stopped AND no new blocking *class* appeared for a round.** Once
 that holds, remaining polish is optional; another full round to drive a reviewer to silence is
-over-spend. (Distinct from the enumeration rule above: if *blocking* findings keep recurring in one
-area round after round, that's not "not done yet" — it's a wrong method or a branch to cut.)
+over-spend.
+
+**The loop's own numbers diagnose it — watch two, and both mean restructure rather than re-run.**
+Flat blocking counts across rounds mean wrong altitude, not an unfinished list. **Monotone growth**
+across two rounds means the same thing from the other side: folding is adding where it should be
+routing or cutting. And the same finding-*class* twice is a wrong method or a branch to cut — **at
+two, not "round after round"**, because the third instance costs a full round to learn what the
+second already said.
+
+**Determinacy findings are not plan defects — classify them out, don't let them drive the loop.**
+For a *mechanical* artifact (a hook, a script, a regex-bearing predicate), "this prose admits two
+implementations" is not something the plan can fix: prose specs of mechanical behavior manufacture
+such findings indefinitely, so the no-new-class test never fires. Write the artifact and let its
+tests settle them — code has exactly one behavior, where a reading round can only ratify a plausible
+one. **This reclassifies those findings; it does not end the review.** Design findings in the same
+round still gate — a sanctioned-flow denial, a placement error, a file missing from build scope, a
+real behavior left uncovered — and are resolved before or during the build, never dropped because
+the round was "mostly determinacy".
+
+**Route every finding by destination before folding — sorting by severity alone sends everything to
+the plan.** For each finding ask *where the fix lives*: **plan** (a builder would decide wrong
+without it) · **code / test** (running it settles the question) · **discovery step** (a missed call
+site means the sweep is unclosed — that is the build's job, not a plan line) · **provenance** (the
+finding is a record, not a decision). **The default is not-plan.** A plan grows only by lines that
+change a decision; routing the rest out is what stops folding from being a ratchet, since "fold it
+in" otherwise means "add text" every single time.
 
 ### 5. Hunt the recurring finding-classes explicitly
 Two classes produce most real findings — check them deliberately every time:
@@ -57,7 +83,10 @@ Two classes produce most real findings — check them deliberately every time:
   "one more stale sibling" without ever converging. That streak is the tell that the *method*, not the
   artifact, is wrong. Instead list **every** mention of the artifact/contract and classify each
   (in-scope / umbrella / origin-agnostic / out-of-scope) to a **zero remainder** — enumeration closes
-  in one pass what grep-and-eyeball chases across five.
+  in one pass what grep-and-eyeball chases across five. For any NEW name/marker/path the plan mints,
+  check it against the repo's existing reserved-name rosters and naming conventions before pinning
+  it — a namespace collision is the cheapest blocker to catch at naming time and the costliest to
+  find live.
 - **Verify-don't-trust.** Treat every claim in the plan (and in memory, and in a cited `file:line`) as
   a hypothesis to confirm against the file — grep the markers, run `git log`, read the actual built
   artifact instead of assuming greenfield.
@@ -77,10 +106,11 @@ behavior while passing the existing test suite).
 
 **The best validation output is a guard test:** the ONE fixture a faithful-looking-but-wrong build
 would fail (e.g. "`feat(foo)` as the first-ever commit, empty `git log` → DENY" when none of the
-existing fixtures exercise an empty log) — and when the build *is* a validator/lint, one FAIL
-fixture **per enforced rule**, not one representative: a build that silently drops a single check
-must fail a test. Name the pitfalls a new runtime reintroduces (sync stdin,
-flush-before-exit, path separators, spawn-failure degradation) so the reviewer has a checklist.
+existing fixtures exercise an empty log). When the build *is* a validator/lint, state the **coverage
+property** the suite must hold ("every enforced rule has a FAIL fixture"), **never the fixture list
+itself** — a prose matrix can never be shown complete, and it is the suite, not a reading round, that
+proves the property. Name the pitfalls a new runtime reintroduces (sync stdin, flush-before-exit, path
+separators, spawn-failure degradation) so the reviewer has a checklist.
 
 **When the plan's logic branches on environmental state** (git remote present/absent, unborn HEAD,
 dirty tree, path separators), *run that branch logic in isolation against each case before
@@ -96,6 +126,11 @@ sails past; only a run where the system's own state produces the signal exposes 
 ---
 
 ## Reflexes that make it work (the invariants under the steps)
+- **Every round ends with a trim, not just a fold — the loop needs a subtractive half.** Folding is
+  additive by construction, so a loop with no removal step can only ratchet upward however good its
+  altitude principle is. After routing (step 4), delete what the fold made redundant, and if the
+  round still added more lines than it removed, say why in one line. An unexplained net gain two
+  rounds running is the growth signal above.
 - **Fold findings, then re-validate — refinement introduces new staleness.** Every edit pass can rot a
   premise, so after folding, re-read for what the edits broke.
   - After **any** fold that adds or changes contract content (not pure typo/wording), re-run the
@@ -106,7 +141,9 @@ sails past; only a run where the system's own state produces the signal exposes 
     it.
   - A fold that **reverses or drops** a mechanism owes an immediate enumeration sweep of the doc for
     every mention of the dropped mechanism — a stale bullet elsewhere still asserting the old design
-    is the commonest residue (a whole review round's only blocker has been exactly this).
+    is the commonest residue (a whole review round's only blocker has been exactly this) — **and for
+    every sibling arm that branches on the state the fold changed**: interaction residue outlives
+    mention residue (two consecutive rounds' blockers have been exactly this).
 - **Fresh means a NEW agent, not the same reviewer resumed — a reviewer that authored a suggestion
   is no longer independent.** Resuming one reviewer across many rounds (SendMessage) keeps its context
   cheaply, but once it has *proposed* fixes it re-reads and ratifies its own wording.
@@ -151,9 +188,13 @@ sails past; only a run where the system's own state produces the signal exposes 
   error, but uniformly over-spending is the common one.
 - **Deliberate ≠ accidental.** A gap the artifact explicitly justifies (a marker, an out-of-scope note)
   is not a finding. Don't flag reasoned simplifications; do flag silent ones.
-- **Keep the plan lean (prune test) but review-ready.** Enough that a build can be graded against it;
-  no filler. Record what's *explicitly NOT done* and why, so scope-creep and "clean bill vs deferred"
-  don't get confused.
+- **Plan at decision altitude; the prune test follows from it.** A plan states decisions, seams, and
+  the properties a build must satisfy — not vocabulary lists, fixture matrices, exact flags, or a
+  roster of which helper owns which call site. **If a line would be settled by running the code, it
+  belongs in the code.** Record what's *explicitly NOT done* and why. Drift above this line reads as
+  rigor while manufacturing non-design findings; the routing and trim steps in the loop are what
+  enforce it, because a principle alone never has. devloop's own `planner` is the reference: tasks
+  with `covers=`/`deps=`/tags, test authorship left to implement.
 - **Ponytail on the design too** — prefer the change that removes dependencies; laziest faithful
   solution wins.
 

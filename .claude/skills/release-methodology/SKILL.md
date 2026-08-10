@@ -3,7 +3,6 @@ name: release-methodology
 description: Load the devloop pre-release smoke methodology and run a smoke round
 argument-hint: <release tag or none>
 allowed-tools: Bash(cat docs/methodology/release.md)
-disable-model-invocation: true
 ---
 Pre-release smoke methodology playbook:
 

@@ -3,7 +3,6 @@ name: review-methodology
 description: Load the devloop cross-review methodology and apply it to a landed slice
 argument-hint: <slice that landed>
 allowed-tools: Bash(cat docs/methodology/review.md)
-disable-model-invocation: true
 ---
 Cross-review methodology playbook:
 

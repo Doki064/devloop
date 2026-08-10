@@ -57,6 +57,9 @@ Run every landed slice against these; headline findings tend to come from here:
 - **Deferral markers:** right phase, greppable, no current/completed-phase debt (`grep -rn "DEFERRED(Phase <cur>)"`).
 - **For code:** which direction does it fail (open vs closed)? regex injection? edge cases (empty input,
   first-ever commit, ambiguous/duplicate matches, non-repo)?
+- **For hooks/helpers, probe the layer the suite doesn't own:** wiring (matchers are exact-string when
+  metachar-free), split writer/reader roots, and dirty-index/tracked-file states — a green suite that
+  spawns the script directly proves nothing about them.
 
 ## Lessons that make the reviews good
 - **Verify-don't-trust extends to your own tooling.** A validator or skill can declare working config

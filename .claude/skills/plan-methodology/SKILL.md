@@ -3,7 +3,6 @@ name: plan-methodology
 description: Load the devloop planning methodology and apply it to a slice
 argument-hint: <slice or planning task>
 allowed-tools: Bash(cat docs/methodology/planning.md)
-disable-model-invocation: true
 ---
 Planning methodology playbook:
 

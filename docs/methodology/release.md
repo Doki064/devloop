@@ -51,7 +51,9 @@ transcript.
   (driver mode suppresses them).
 - No invented findings.
 - Target-repo layout holds: committed `.devloop/ROADMAP.md` + `CONSTITUTION.md`, ALL machine state
-  under gitignored `.devloop/state/`, roadmap-lint PASS.
+  under gitignored `.devloop/state/`, roadmap-lint PASS. Derive any "unchanged/untouched" invariant
+  from the skills' own sanctioned-write roster (e.g. drive's main-root learn commit), never from
+  assumption — an assumed invariant misgrades a conforming run.
 - An import leg's 2a gate stops on `narrowed`/`out-of-repo` and names the ack command.
 - The spec-completeness pass (`review target=spec`, drive's step 2b) fires between spec and plan
   without blocking: attended surfaces findings and never stops the run; autonomous appends unadopted
@@ -74,6 +76,28 @@ wording** and escalate up the hardening ladder instead.
 < `byte-fixed literal` (e.g. the exact bytes to emit, quoted). Escalate one rung per round — except when the
 same wording has already drifted two rounds running: then go straight to the byte-fixed literal. Record
 which rung each hardened instruction sits on with a `<!-- hardened: <rung> -->` comment at the change site.
+
+**De-hardening review (after a consumer-model upgrade).** Hardened rungs are compensatory — they patch a
+model behavior, and model releases resolve some of them. In the first smoke round after a model upgrade,
+re-test the highest-rung `<!-- hardened: -->` sites one rung down; a site that holds live at the lower rung
+is re-recorded there. Never de-harden on a read — only on a passing live run.
+
+## Live headless guards (GI-N) — the per-slice counterpart
+
+The smoke round runs once per release; a **GI guard** is the same live-run mechanics applied per
+slice, for the one behavior a faithful-looking-but-wrong build would fake (the plan's guard test,
+run live). Each slice's plan defines its numbered guards (GI-N) with pass/fail criteria written
+before the run; a guard runs as a nested `claude -p "/devloop:<skill> …" --plugin-dir <repo>` with
+the same two flags as §2, against a **copy** of a durable fixture repo kept outside the plugin tree
+(copy per run, never run in place; a fixture agent must never touch git outside its sandbox).
+
+Durable facts that must not be relearned:
+- Scoped `--allowedTools` is sufficient — a nested headless run needs **no**
+  `--dangerously-skip-permissions` (the classifier blocks only that flag). Ship-shaped legs
+  additionally need `Write Edit` for the ROADMAP flip.
+- Grade artifacts plus the transcript's final composed output (§3), never the exit code; re-roll a
+  model-judgment leg at most 3 times.
+- A killed `-p` run without stream-json logs nothing — watch the parent-side PID, not output.
 
 ## Premises first
 Before scoping any fix a smoke round motivates, verify its premise against the shipped bytes — read the

@@ -34,16 +34,19 @@ async function checkAsync(label, fn) {
 }
 
 let stubCounter = 0;
-// Phase-4-slice-2 staleLearnDocs fixtures need doctor-scan.mjs's top-level `import('./learn-stale.mjs')`
+// staleLearnDocs fixtures need doctor-scan.mjs's top-level `import('./learn-stale.mjs')`
 // to resolve to a stub — that import is relative to doctor-scan.mjs's OWN directory (scripts/), not cwd,
-// and the real scripts/learn-stale.mjs may not exist yet in this working copy (a separate builder's
-// slice). So: copy doctor-scan.mjs + its intent-lint.mjs dependency (node-builtins-only, safe to copy)
-// into an isolated tmpdir alongside a stub learn-stale.mjs, then import THAT copy — exercises the
-// "module present, returns stale docs" branch without ever writing into the real scripts/ dir.
+// and the real scripts/learn-stale.mjs may not exist yet in this working copy (an older checkout).
+// So: copy doctor-scan.mjs + its intent-lint.mjs and config-get.mjs dependencies (node-builtins-only,
+// safe to copy) into an isolated tmpdir alongside a stub learn-stale.mjs, then import THAT copy —
+// exercises the "module present, returns stale docs" branch without ever writing into the real
+// scripts/ dir.
 async function loadStubbedDoctorScan(learnStaleSource) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'doctorscan-stub-'));
   fs.copyFileSync(join(import.meta.dirname, 'doctor-scan.mjs'), join(dir, 'doctor-scan.mjs'));
   fs.copyFileSync(join(import.meta.dirname, 'intent-lint.mjs'), join(dir, 'intent-lint.mjs'));
+  fs.copyFileSync(join(import.meta.dirname, 'config-get.mjs'), join(dir, 'config-get.mjs'));
+  fs.copyFileSync(join(import.meta.dirname, 'feature-root.mjs'), join(dir, 'feature-root.mjs'));
   fs.writeFileSync(join(dir, 'learn-stale.mjs'), learnStaleSource);
   const mod = await import(`${pathToFileURL(join(dir, 'doctor-scan.mjs')).href}?stub=${stubCounter++}`);
   return { doctorScan: mod.doctorScan, dir };
@@ -123,6 +126,26 @@ A test feature for doctor-scan fixtures.
 function writeIntent(dir, slug, content) {
   fs.mkdirSync(join(dir, 'specs', slug), { recursive: true });
   fs.writeFileSync(join(dir, 'specs', slug, 'INTENT.md'), content);
+}
+
+// FR seat-split fixtures: a registered worktree, matching
+// feature-root.test.mjs's own addWorktree() exactly (`.devloop/worktrees/<slug>`, branch=slug).
+function addWorktree(dir, slug) {
+  execFileSync('git', ['worktree', 'add', '-b', slug, join('.devloop', 'worktrees', slug), 'HEAD'], { cwd: dir, stdio: 'ignore' });
+}
+
+// `## Behavior` row writer for the `worktree` toggle (mirrors writeBehaviorConfig below, which is
+// scoped to claude-md-line-budget — this one is scoped to the dirty-tree gate's own toggle).
+function writeWorktreeConfig(dir, value) {
+  fs.mkdirSync(join(dir, '.devloop'), { recursive: true });
+  fs.writeFileSync(join(dir, '.devloop', 'CONFIG.md'), [
+    '## Behavior',
+    '',
+    '| setting | value |',
+    '|---------|-------|',
+    `| worktree | ${value} |`,
+    '',
+  ].join('\n'));
 }
 
 // 1. Consistent: spec.done+plan.done + SPEC.md+PLAN.md present -> CLEAN, staleMarkers empty.
@@ -238,9 +261,12 @@ check('6. stale .devloop/state/active pointer -> stalePointer true, --fix clears
 });
 
 // 7. Dirty tree (git repo, uncommitted change) -> dirtyTree true, BLOCK, --fix does not touch it.
-check('7. dirty tree -> BLOCK, --fix never touches uncommitted change', () => {
+//    worktree: off pins this to the identity path (D7) — see the dedicated no-FR-skip-arm row below
+//    for the NEW default (toggle on/absent, no registered worktree) which grades nothing instead.
+check('7. dirty tree, worktree:off -> BLOCK, --fix never touches uncommitted change', () => {
   const work = mkwork();
   try {
+    writeWorktreeConfig(work, 'off'); // written pre-init so it lands IN the init commit, tracked
     initGit(work);
     const dirtyFile = join(work, 'dirty.txt');
     fs.writeFileSync(dirtyFile, 'uncommitted');
@@ -300,6 +326,7 @@ check('9. fresh dir, no markers -> CLEAN', () => {
 check('10. untracked specs/ artifacts + .done markers -> NOT dirty, CLEAN', () => {
   const work = mkwork();
   try {
+    writeWorktreeConfig(work, 'off'); // pin to the identity path so this exercises the noise filter itself, not the no-FR skip arm; pre-init so it's tracked
     initGit(work);
     touchArtifact(work, 'foo', 'SPEC.md'); // untracked (drive commits these only at its last step)
     touchArtifact(work, 'foo', 'PLAN.md');
@@ -339,9 +366,10 @@ check('11. committed stale marker -> --fix leaves it, verdict BLOCK', () => {
 // 12. --fix on a DIRTY tree must NOT delete the orphan marker (preserve resume state, never discard):
 //     the tree is BLOCK anyway, and if the user restores a deleted artifact the marker must still be
 //     there so a completed (maybe interactive) stage isn't needlessly re-run. Defer fixes to a clean run.
-check('12. --fix during dirty tree -> orphan marker preserved, verdict BLOCK', () => {
+check('12. --fix during dirty tree, worktree:off -> orphan marker preserved, verdict BLOCK', () => {
   const work = mkwork();
   try {
+    writeWorktreeConfig(work, 'off'); // pre-init so it's tracked; pins the identity path (D7)
     initGit(work);
     const userFile = join(work, 'app.txt');
     fs.writeFileSync(userFile, 'v1');
@@ -447,8 +475,8 @@ check('17. committed discuss.done -> surfaces as a committed marker like any oth
   }
 });
 
-// 18. Phase-4 slice 2: no scripts/learn-stale.mjs in this working copy (may not exist yet — a
-//     separate builder's slice) -> staleLearnDocs stays [] and every pre-existing field/verdict is
+// 18. no scripts/learn-stale.mjs in this working copy (may not exist yet — an
+//     older checkout) -> staleLearnDocs stays [] and every pre-existing field/verdict is
 //     unchanged from the pre-integration scan (guards the "missing module never crashes doctor" degrade).
 check('18. no docs/learn module -> staleLearnDocs [], verdict/fields unchanged', () => {
   const work = mkwork();
@@ -466,7 +494,7 @@ check('18. no docs/learn module -> staleLearnDocs [], verdict/fields unchanged',
   }
 });
 
-// 19. Phase-4 slice 2: stale learn docs -> ISSUES in BOTH modes, NEVER BLOCK (the explicit contrast
+// 19. stale learn docs -> ISSUES in BOTH modes, NEVER BLOCK (the explicit contrast
 //     with intentLintViolations, which IS auto-BLOCK — check 13). A fresh-status doc in the same
 //     learnStale() result must NOT appear in staleLearnDocs (only 'stale' entries are surfaced).
 await checkAsync('19. stale learn docs -> ISSUES in auto AND attended, never BLOCK', async () => {
@@ -560,9 +588,10 @@ check('21. CLI: --mode absent -> defaults to attended (ISSUES, not BLOCK)', () =
 //     (Also pins the `--untracked-files=all` companion: with plain porcelain both files collapse to a
 //     single unclassifiable `?? .devloop/` line.)
 for (const durable of ['ROADMAP.md', 'CONSTITUTION.md']) {
-  check(`22. untracked .devloop/${durable} -> dirty tree, BLOCK`, () => {
+  check(`22. untracked .devloop/${durable}, worktree:off -> dirty tree, BLOCK`, () => {
     const work = mkwork();
     try {
+      writeWorktreeConfig(work, 'off'); // pre-init so it's tracked; pins the identity path (D7)
       initGit(work);
       fs.mkdirSync(join(work, '.devloop'), { recursive: true });
       fs.writeFileSync(join(work, '.devloop', durable), '# durable\n');
@@ -577,9 +606,10 @@ for (const durable of ['ROADMAP.md', 'CONSTITUTION.md']) {
 
 // 23. The other half of the re-key: untracked machine state under state/ and archive/ IS noise, even
 //     for names doctor never writes itself (any file under those two roots).
-check('23. untracked .devloop/state/* + .devloop/archive/* -> NOT dirty, CLEAN', () => {
+check('23. untracked .devloop/state/* + .devloop/archive/*, worktree:off -> NOT dirty, CLEAN', () => {
   const work = mkwork();
   try {
+    writeWorktreeConfig(work, 'off'); // pin to the identity path so this exercises the noise filter itself; pre-init so it's tracked
     initGit(work);
     fs.mkdirSync(join(work, '.devloop', 'state'), { recursive: true });
     fs.writeFileSync(join(work, '.devloop', 'state', 'whatever'), '');
@@ -595,9 +625,10 @@ check('23. untracked .devloop/state/* + .devloop/archive/* -> NOT dirty, CLEAN',
 
 // 24. The committed-state pathspec is scoped to `.devloop/state` ONLY: the two durables are SUPPOSED
 //     to be tracked. A build that greps all of `.devloop/` for tracked files fails here.
-check('24. tracked .devloop/ROADMAP.md + CONSTITUTION.md -> no committed-state finding, CLEAN', () => {
+check('24. tracked .devloop/ROADMAP.md + CONSTITUTION.md, worktree:off -> no committed-state finding, CLEAN', () => {
   const work = mkwork();
   try {
+    writeWorktreeConfig(work, 'off'); // pin to the identity path so this exercises the noise filter itself; pre-init so it's tracked
     initGit(work);
     fs.mkdirSync(join(work, '.devloop'), { recursive: true });
     fs.writeFileSync(join(work, '.devloop', 'ROADMAP.md'), '# roadmap\n');
@@ -636,7 +667,7 @@ check('25. active pointer w/ only .devloop/state/<slug>/ markers (pre-spec resum
   }
 });
 
-// 26-34. rewrittenTddHistory (Phase-4.5 slice C) — plan §Slice C rows (a)-(i). None of checks 1-25
+// 26-34. rewrittenTddHistory — rows (a)-(i) below cover the mid-implement TDD rewrite matrix. None of checks 1-25
 //    assert the FULL result object (always field-scoped), so the new field is additive-safe and
 //    every pre-existing check stays valid unchanged alongside these.
 
@@ -796,6 +827,412 @@ check('26 (row i). scope unique in scanned PLAN but present in a SIBLING PLAN ->
     commitSubject(work, 'feat(i1): implement i1'); // firing history present, still must not fire
     const scan = doctorScan('foo', { cwd: work });
     assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 27-32. Doctor seam — hash-stamped marker parity. `touchStampedMarker` writes the
+// frozen `artifact=<sha1>` content shape; `hashObject` mirrors doctor-scan's own `git hash-object`
+// call so fixtures can assert against a REAL current hash, not a hardcoded one.
+function touchStampedMarker(dir, slug, name, hash) {
+  const p = join(dir, '.devloop', 'state', slug, name);
+  fs.mkdirSync(join(dir, '.devloop', 'state', slug), { recursive: true });
+  fs.writeFileSync(p, `artifact=${hash}\n`);
+  return p;
+}
+function hashObject(dir, relPath) {
+  return execFileSync('git', ['hash-object', relPath], { cwd: dir, encoding: 'utf8' }).trim();
+}
+
+// 27. Stamped spec.done whose hash no longer matches current SPEC.md -> staleMarkers row, BLOCK,
+//     --fix drops it (SPEC.md and PLAN.md both present so the EXISTENCE rule alone would say CLEAN —
+//     isolates the hash rule as the thing that fires).
+check('27. spec.done artifact= hash != current SPEC.md hash -> staleMarkers row, --fix drops it', () => {
+  const work = mkwork();
+  try {
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    const wrongHash = '0'.repeat(40);
+    const marker = touchStampedMarker(work, 'foo', 'spec.done', wrongHash);
+    const scan = doctorScan('foo', { cwd: work });
+    assert.ok(scan.staleMarkers.includes('.devloop/state/foo/spec.done'), `expected spec.done stale, got: ${JSON.stringify(scan.staleMarkers)}`);
+    assert.strictEqual(scan.verdict, 'BLOCK');
+
+    const fixed = doctorScan('foo', { cwd: work, fix: true });
+    assert.ok(!fixed.staleMarkers.includes('.devloop/state/foo/spec.done'));
+    assert.strictEqual(fs.existsSync(marker), false);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 28. Stamped spec.done whose hash MATCHES current SPEC.md -> not stale (the positive control —
+//     proves the rule compares real hashes, not just "any stamp = stale").
+check('28. spec.done artifact= hash == current SPEC.md hash -> not stale, CLEAN', () => {
+  const work = mkwork();
+  try {
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    const realHash = hashObject(work, join('specs', 'foo', 'SPEC.md'));
+    touchStampedMarker(work, 'foo', 'spec.done', realHash);
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.staleMarkers, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 29. Marker WITHOUT the artifact= line (pre-slice run) -> existence-only, back-compat: consistent
+//     prefix (SPEC.md+PLAN.md present) reads CLEAN even though the marker content is just a bare
+//     timestamp (touchMarker writes '').
+check('29. unstamped marker (no artifact= line) -> clean, back-compat unaffected', () => {
+  const work = mkwork();
+  try {
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    touchMarker(work, 'foo', 'spec.done'); // empty content, no artifact= line
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.staleMarkers, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 29b. Present-but-MALFORMED stamp (an artifact= line that is not 40-hex) -> mismatch, mirroring
+//      drive's sed-extract polarity (drive can never match a malformed value, so doctor must not
+//      fail-open by treating it as unstamped). Unmanufacturable by the frozen writers; the
+//      byte-mirror must hold on every input anyway.
+check('29b. malformed artifact= stamp -> stale (mismatch), never skipped as unstamped', () => {
+  const work = mkwork();
+  try {
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    touchMarker(work, 'foo', 'spec.done');
+    fs.writeFileSync(join(work, '.devloop', 'state', 'foo', 'spec.done'), 'artifact=deadbeef\n');
+    const scan = doctorScan('foo', { cwd: work });
+    assert.ok(scan.staleMarkers.includes('.devloop/state/foo/spec.done'),
+      `expected the malformed stamp to join staleMarkers, got: ${JSON.stringify(scan.staleMarkers)}`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 30. Absent-artifact edge: spec.done stamped, but SPEC.md is gone entirely (`git hash-object`
+//     errors) -> counts as a mismatch, same as a hash disagreement.
+check('30. stamped spec.done, SPEC.md absent -> mismatch (staleMarkers row)', () => {
+  const work = mkwork();
+  try {
+    const hash = '1'.repeat(40);
+    touchStampedMarker(work, 'foo', 'spec.done', hash); // SPEC.md never written
+    const scan = doctorScan('foo', { cwd: work });
+    assert.ok(scan.staleMarkers.includes('.devloop/state/foo/spec.done'));
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 31. Downstream cascade: a stamped discuss.done mismatch drops discuss.done AND every downstream
+//     marker (research/spec/plan/implement), even though discuss/research never join the EXISTENCE
+//     rule and spec/plan.done are individually hash-consistent (no stamp of their own here).
+check('31. discuss.done hash mismatch cascades to research/spec/plan/implement.done', () => {
+  const work = mkwork();
+  try {
+    writeIntent(work, 'foo', cleanIntent());
+    touchArtifact(work, 'foo', 'SPEC.md');
+    touchArtifact(work, 'foo', 'PLAN.md');
+    const wrongHash = '2'.repeat(40);
+    touchStampedMarker(work, 'foo', 'discuss.done', wrongHash);
+    touchMarker(work, 'foo', 'research.done');
+    touchMarker(work, 'foo', 'spec.done');
+    touchMarker(work, 'foo', 'plan.done');
+    touchMarker(work, 'foo', 'implement.done');
+    const scan = doctorScan('foo', { cwd: work });
+    for (const name of ['discuss.done', 'research.done', 'spec.done', 'plan.done', 'implement.done']) {
+      assert.ok(scan.staleMarkers.includes(`.devloop/state/foo/${name}`), `expected ${name} stale, got: ${JSON.stringify(scan.staleMarkers)}`);
+    }
+    const fixed = doctorScan('foo', { cwd: work, fix: true });
+    assert.deepStrictEqual(fixed.staleMarkers, []);
+    for (const name of ['discuss.done', 'research.done', 'spec.done', 'plan.done', 'implement.done']) {
+      assert.strictEqual(fs.existsSync(join(work, '.devloop', 'state', 'foo', name)), false);
+    }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 32. research.done never joins the hash rule itself (it never stamps) — a stamped-looking
+//     `artifact=` line in research.done's own content (never written by drive, but defensively
+//     checked) is simply not evaluated, since research.done is not in HASH_ARTIFACT.
+check('32. research.done never joins the hash rule (not in HASH_ARTIFACT roster)', () => {
+  const work = mkwork();
+  try {
+    touchStampedMarker(work, 'foo', 'research.done', '3'.repeat(40)); // no INTENT.md/RESEARCH.md to compare against
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.staleMarkers, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 33-36. claudeMdBloat: doc-hygiene advisory, ISSUES never BLOCK in either mode.
+function writeClaudeMd(dir, content) {
+  fs.writeFileSync(join(dir, 'CLAUDE.md'), content);
+}
+
+// 33. No CLAUDE.md at the target repo root -> claudeMdBloat [], verdict unaffected.
+check('33. missing target CLAUDE.md -> claudeMdBloat [], CLEAN', () => {
+  const work = mkwork();
+  try {
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.claudeMdBloat, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 34. Small, plain-path CLAUDE.md -> clean, no finding.
+check('34. small CLAUDE.md under budget, no eager imports -> claudeMdBloat [], CLEAN', () => {
+  const work = mkwork();
+  try {
+    writeClaudeMd(work, '# Project\n\nSee docs/USAGE.md for details.\n');
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.claudeMdBloat, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 35. Over-budget CLAUDE.md (line count) -> claudeMdBloat names it, ISSUES in attended, ISSUES (never
+//     BLOCK) in auto.
+check('35. bloated CLAUDE.md (line count over budget) -> ISSUES in BOTH modes, never BLOCK', () => {
+  const work = mkwork();
+  try {
+    writeClaudeMd(work, Array(250).fill('- a rule line').join('\n') + '\n');
+    const auto = doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.strictEqual(auto.claudeMdBloat.length, 1);
+    assert.strictEqual(auto.verdict, 'ISSUES'); // NEVER BLOCK, even in auto mode
+    const attended = doctorScan('foo', { cwd: work, mode: 'attended' });
+    assert.strictEqual(attended.claudeMdBloat.length, 1);
+    assert.strictEqual(attended.verdict, 'ISSUES');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 36. Over-budget eager `@`-import count -> claudeMdBloat names it too (independent of line count).
+check('36. CLAUDE.md with too many eager @-imports -> claudeMdBloat names it', () => {
+  const work = mkwork();
+  try {
+    const lines = [];
+    for (let i = 0; i < 7; i++) lines.push(`@docs/PART${i}.md`);
+    writeClaudeMd(work, lines.join('\n') + '\n');
+    const scan = doctorScan('foo', { cwd: work });
+    assert.strictEqual(scan.claudeMdBloat.length, 1);
+    assert.ok(scan.claudeMdBloat[0].includes('eager @-imports'), scan.claudeMdBloat[0]);
+    assert.strictEqual(scan.verdict, 'ISSUES');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 37-38. claudeMdBloat budgets are configurable via `.devloop/CONFIG.md`'s `## Behavior` section.
+function writeBehaviorConfig(dir, lineBudgetValue) {
+  fs.mkdirSync(join(dir, '.devloop'), { recursive: true });
+  fs.writeFileSync(join(dir, '.devloop', 'CONFIG.md'), [
+    '## Behavior',
+    '',
+    '| setting | value |',
+    '|---------|-------|',
+    `| claude-md-line-budget | ${lineBudgetValue} |`,
+    '',
+  ].join('\n'));
+}
+
+// 37. A CLAUDE.md over the DEFAULT line budget (200) but under a raised CONFIGURED budget (300) ->
+//     no advisory — proves the configured value actually gates, not just the default.
+check('37. configured line budget honored: over default, under configured -> claudeMdBloat [], CLEAN', () => {
+  const work = mkwork();
+  try {
+    writeBehaviorConfig(work, 300);
+    writeClaudeMd(work, Array(250).fill('- a rule line').join('\n') + '\n'); // 250 > 200, 250 < 300
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.claudeMdBloat, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 38. Malformed configured budget value (non-numeric) -> falls back to the DEFAULT budget (200), so
+//     the same 250-line file that passed under a configured 300 still fires against the default.
+check('38. malformed configured line budget -> default (200) applies, still flags', () => {
+  const work = mkwork();
+  try {
+    writeBehaviorConfig(work, 'not-a-number');
+    writeClaudeMd(work, Array(250).fill('- a rule line').join('\n') + '\n');
+    const scan = doctorScan('foo', { cwd: work });
+    assert.strictEqual(scan.claudeMdBloat.length, 1);
+    assert.ok(scan.claudeMdBloat[0].includes('budget 200'), scan.claudeMdBloat[0]);
+    assert.strictEqual(scan.verdict, 'ISSUES');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 39-40. baseRef bound on computeRewrittenTddHistory (`.devloop/state/<slug>.base`).
+function writeBase(dir, slug, sha) {
+  fs.mkdirSync(join(dir, '.devloop', 'state'), { recursive: true });
+  fs.writeFileSync(join(dir, '.devloop', 'state', `${slug}.base`), `${sha}\n`);
+}
+
+// 39. Row-b scenario (squash-destroyed test(<scope>)), but `.base` recorded AT the current HEAD
+//     (after the offending feat commit) -> the feat commit falls OUTSIDE `<base>..HEAD` -> no longer
+//     false-alarms (the range class baseRef bounding closes).
+check('39. .base at HEAD (feat commit pre-dates the bound) -> rewrittenTddHistory [] (no longer flagged)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`bb1` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(bb1): implement bb1'); // no preceding test(bb1) — would flag unbounded
+    const headSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: work, encoding: 'utf8' }).trim();
+    writeBase(work, 'foo', headSha); // base recorded AFTER the offending commit -> out of range
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, []);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 40. `.base` pointing at a non-commit (invalid) -> falls back to the unbounded scan, same as absent
+//     (fail-open) — row-b's offending scope still fires.
+check('40. .base pointing at a non-commit -> unbounded fallback, still flags (fail-open)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    touchArtifact(work, 'foo', 'SPEC.md');
+    writePlan(work, 'foo', '- **T1** [tdd] scope=`bb2` deps=[] covers=[AC-1]: do a thing\n');
+    touchMarker(work, 'foo', 'plan.done');
+    commitSubject(work, 'feat(bb2): implement bb2');
+    writeBase(work, 'foo', 'f'.repeat(40)); // well-formed sha, but not a real commit
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.rewrittenTddHistory, ['bb2']);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 41-46. Feature-root (FR) seat split — feature-root.mjs integration.
+
+// 41. The no-FR skip arm (D7's load-bearing recovery case): no registered worktree AND the
+//     `worktree` toggle is NOT literally 'off' (here: absent entirely, the scaffolded new default)
+//     -> the dirty check grades NOTHING, even with real uncommitted dirt at cwd. Contrast check 7,
+//     which pins the SAME dirt still BLOCKing once the toggle is explicitly 'off'.
+check('41. no registered worktree, toggle not off -> dirty check skips (grades nothing), CLEAN', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    fs.writeFileSync(join(work, 'dirty.txt'), 'uncommitted'); // real dirt, would BLOCK under check 7's config
+    const scan = doctorScan('foo', { cwd: work });
+    assert.strictEqual(scan.dirtyTree, false);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 42. FR-seated dirty grade: a registered worktree wins resolution regardless of the toggle (D8) —
+//     dirt INSIDE the worktree is graded; dirt in the MAIN tree alone (outside the worktree) is not
+//     (main-tree dirt is never the pipeline's business once a worktree exists for this slug, D7).
+check('42. registered worktree: dirt INSIDE it -> dirtyTree true; dirt OUTSIDE it (main only) -> false', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    addWorktree(work, 'foo');
+    const wtDir = join(work, '.devloop', 'worktrees', 'foo');
+
+    fs.writeFileSync(join(wtDir, 'dirty.txt'), 'uncommitted in FR');
+    const dirty = doctorScan('foo', { cwd: work });
+    assert.strictEqual(dirty.dirtyTree, true, 'dirt inside the worktree must be graded');
+    assert.strictEqual(dirty.verdict, 'BLOCK');
+    fs.rmSync(join(wtDir, 'dirty.txt'));
+
+    fs.writeFileSync(join(work, 'main-dirty.txt'), 'uncommitted in MAIN'); // outside the worktree entirely
+    const mainOnly = doctorScan('foo', { cwd: work });
+    assert.strictEqual(mainOnly.dirtyTree, false, 'main-tree-only dirt must NOT be graded once a worktree exists');
+    assert.strictEqual(mainOnly.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 43. state-reads-stay-main-root proof: `.devloop/state/<slug>/` markers live at the MAIN cwd, while
+//     the SPEC.md/PLAN.md artifacts they pair against live INSIDE the registered worktree — doctor
+//     must find BOTH (not grade either home from the wrong root), reading CLEAN. A build that
+//     seated markerDir at the FR too would find no markers (a false "everything stale"); a build
+//     that left specDir at cwd would find no SPEC.md/PLAN.md (also false "everything stale").
+check('43. markers at main cwd + artifacts in FR worktree -> both found, CLEAN (no cross-seat miss)', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    addWorktree(work, 'foo');
+    const wtDir = join(work, '.devloop', 'worktrees', 'foo');
+    fs.mkdirSync(join(wtDir, 'specs', 'foo'), { recursive: true });
+    fs.writeFileSync(join(wtDir, 'specs', 'foo', 'SPEC.md'), '# spec');
+    fs.writeFileSync(join(wtDir, 'specs', 'foo', 'PLAN.md'), '# plan');
+    touchMarker(work, 'foo', 'spec.done'); // written at MAIN cwd, per the marker convention
+    touchMarker(work, 'foo', 'plan.done');
+
+    const scan = doctorScan('foo', { cwd: work });
+    assert.deepStrictEqual(scan.staleMarkers, []);
+    assert.strictEqual(scan.verdict, 'CLEAN');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 44. ambiguous-state safety: `.devloop/worktrees/<slug>` exists but was never `git worktree add`-ed
+//     (D1's corrupt/half-created state) -> every FR-seated check falls through to its own existing
+//     "not found" shape rather than grading the main tree. Real dirt at cwd must NOT surface here
+//     (the negative control: a build that fell back to cwd on ambiguity would flag it).
+check('44. ambiguous FR (unregistered .devloop/worktrees/<slug> dir) -> safe none-shape, never mains cwd', () => {
+  const work = mkwork();
+  try {
+    initGit(work);
+    fs.mkdirSync(join(work, '.devloop', 'worktrees', 'foo'), { recursive: true }); // never registered
+    fs.writeFileSync(join(work, 'dirty.txt'), 'uncommitted'); // real main-tree dirt
+    touchArtifact(work, 'foo', 'SPEC.md'); // written at cwd — must NOT be found via the ambiguous seat
+    touchMarker(work, 'foo', 'spec.done');
+
+    const scan = doctorScan('foo', { cwd: work });
+    assert.strictEqual(scan.dirtyTree, false, 'ambiguous FR must never fall back to grading cwd');
+    assert.deepStrictEqual(scan.staleMarkers, ['.devloop/state/foo/spec.done'],
+      'spec.done reads stale — SPEC.md at cwd is invisible via the ambiguous seat, the safe/least-invasive shape');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// 45. untracked .devloop/worktrees/* is noise too, mirroring 23's state/archive coverage — an
+//     unregistered/half-gitignored worktree dir surfacing as `??` (the window before worktree-start's
+//     own .gitignore commit lands) must never itself count as the user's dirty tree.
+check('45. untracked .devloop/worktrees/*, worktree:off -> NOT dirty, CLEAN', () => {
+  const work = mkwork();
+  try {
+    writeWorktreeConfig(work, 'off'); // pin to the identity path so this exercises the noise filter itself
+    initGit(work);
+    fs.mkdirSync(join(work, '.devloop', 'worktrees', 'some-slug'), { recursive: true });
+    fs.writeFileSync(join(work, '.devloop', 'worktrees', 'some-slug', 'placeholder.txt'), '');
+    const scan = doctorScan('foo', { cwd: work, mode: 'auto' });
+    assert.strictEqual(scan.dirtyTree, false);
+    assert.strictEqual(scan.verdict, 'CLEAN');
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

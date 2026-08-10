@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Dogfood for learn-stale.mjs — assert-based, no framework. Every case isolated in its own
-// os.tmpdir() scratch git repo so it NEVER touches the real repo. One FAIL fixture per D rule
-// 1-3/5 (phase4-learn-pass.local.md § D), the rule-4/6 PASS states, the rule-7 foreign-exemption
-// PASS, the self-scope PASS (proves the docs/learn+.devloop/CONSTITUTION.md exclusion), and an all-fresh
+// os.tmpdir() scratch git repo so it NEVER touches the real repo. One FAIL fixture per staleness
+// rule 1-3/5 (learn-stale.mjs's own numbered list: no-stamp-parse, unknown-sha, drift), the
+// rule-4/6 PASS states (drift outside scope, no stamped docs), the foreign-doc-exemption PASS,
+// the self-scope PASS (proves the docs/learn+.devloop/CONSTITUTION.md exclusion), and an all-fresh
 // PASS. commit.gpgsign is disabled per scratch repo — the ambient global gpg config in this dev
 // environment otherwise hangs/fails every commit.
 import assert from 'node:assert';

@@ -7,8 +7,13 @@ life, or jump to the one matching your situation.
 - **The slug.** devloop slugifies a feature name (lowercase, hyphens) and names that feature's
   directory `specs/<slug>/`. Short feature name, short slug.
 - **Where things live.** Committed: `specs/<slug>/`, `.devloop/ROADMAP.md`,
-  `.devloop/CONSTITUTION.md`. Machine state: gitignored `.devloop/state/`, never in git. Full
+  `.devloop/CONSTITUTION.md`, `.devloop/CONFIG.md`. Machine state: gitignored `.devloop/state/`,
+  never in git. Full
   roster: `docs/ARTIFACTS.md`.
+- **Which tree.** By default drive works the feature in its own worktree at
+  `.devloop/worktrees/<slug>/`, so the paths shown below are written there, on the feature branch —
+  your own checkout stays on its branch and keeps its uncommitted work (`docs/USAGE.md` → Worktree
+  isolation).
 
 ---
 
@@ -38,7 +43,8 @@ specs/add-a-version-command/
   VERIFY.md          # graded verdict
 .devloop/ROADMAP.md       # + row: | add-a-version-command | active | ... |
 .devloop/CONSTITUTION.md
-.gitignore                # + .devloop/state/ , .devloop/archive/
+.devloop/CONFIG.md        # model tiering + behavior toggles, scaffolded inert
+.gitignore                # + .devloop/state/ , .devloop/archive/ , .devloop/worktrees/
 
 commits: chore(init): scaffold devloop durables
          chore(add-a-version-command): mint/update ROADMAP row
@@ -48,7 +54,8 @@ commits: chore(init): scaffold devloop durables
 ```
 
 The repo had no commits, so drive ran `init` first and classified it **greenfield** (an existing
-durable is reported **kept**, never clobbered), then worked on an `add-a-version-command` branch. The
+durable is reported **kept**, never clobbered), then worked an `add-a-version-command` branch in its
+own worktree — your checkout never moved. The
 artifacts trace end to end — an EARS criterion, the ROADMAP row, the task covering it:
 
 ```markdown
@@ -110,7 +117,8 @@ docs/learn/CONVENTIONS.md   # naming, commit, error-handling rules as observed
 docs/learn/TESTING.md       # test layout and the runnable test command
 .devloop/ROADMAP.md         # created or kept
 .devloop/CONSTITUTION.md    # created or kept; + confirmed principles
-.gitignore                  # + .devloop/state/ , .devloop/archive/
+.devloop/CONFIG.md          # created or kept; scaffolded inert
+.gitignore                  # + .devloop/state/ , .devloop/archive/ , .devloop/worktrees/
 
 commits: chore(init): scaffold devloop durables
          chore(learn): first pass reference docs
@@ -171,7 +179,7 @@ What stopped: import safety gate, before plan
 Why:          specs/password-reset/IMPORT.md records a source AC that is not fully covered
               - **AC-2 ← AC-2:** narrowed
 Next command: accept the recorded divergence and re-run —
-              mkdir -p .devloop/state && git hash-object specs/password-reset/IMPORT.md > .devloop/state/password-reset.import-ack
+              node /path/to/devloop/scripts/atomic-write.mjs --hash <feature-root>/specs/password-reset/IMPORT.md .devloop/state/password-reset.import-ack
               /devloop:drive password reset
 Durable record: specs/password-reset/IMPORT.md, .devloop/state/password-reset/*.done
 ```

@@ -23,15 +23,63 @@ Spec-Kit-grade rigor without Spec-Kit's rigidity.
 
 ## Requirements
 - **`git`, `node`, and the [`gh` CLI](https://cli.github.com/)** — ship uses `gh` to open the PR.
-- **A POSIX shell on Windows** — [Git for Windows](https://git-scm.com/downloads/win) (Git Bash) or WSL. The pipeline skills issue POSIX commands (`date -u`, `sed`, `grep`, `rm -f`, `mkdir -p`); [without one, Claude Code falls back to PowerShell](https://code.claude.com/docs/en/setup#set-up-on-windows), where they fail.
+- **No POSIX shell needed on Windows.** devloop's skills issue only `git`/`gh`/`node` commands, which
+  run the same under Bash and [Claude Code's PowerShell tool](https://code.claude.com/docs/en/setup#set-up-on-windows).
+  Verified under PowerShell 7+ (pwsh); the PowerShell 5.1 fallback Claude Code uses when 7+ isn't
+  installed is untested by devloop.
 
-The commit hooks and gate scripts (`hooks/`, `scripts/`) are cross-platform Node — no shell or `jq` dependency, so they run regardless. (De-shelling the skills is Phase-5 work.)
+The commit hooks and gate scripts (`hooks/`, `scripts/`) are cross-platform Node — no shell or `jq`
+dependency — and fire on both the `Bash` and `PowerShell` tools. Skills arm stage/heal markers through
+those same Node scripts, so the stage and heal guards are fully live under either shell.
 
 ## Try it locally
 ```
 claude --plugin-dir .
 ```
 Drive a feature with `/devloop:drive <feature>`; run any stage on its own with `/devloop:<stage> <feature>`.
+
+## Worktree isolation
+On by default. `drive` works each feature in its own git worktree at `.devloop/worktrees/<slug>/`, so
+your checkout never switches branches and your uncommitted work is never touched — the feature branch,
+and the PR `ship` opens from it, is the deliverable. A fresh worktree carries your tracked files but no
+gitignored dev state (`node_modules`, virtualenvs, `.env`); the implementer runs the project's install
+step there when the test command needs it. Set the `worktree` row to `off` in `.devloop/CONFIG.md`'s
+`## Behavior` table to keep working in-tree — that stops *creation* only, so a worktree already registered for a feature still wins. See
+[`docs/USAGE.md`](docs/USAGE.md) for recovery and removal.
+
+## Model tiering
+Opt-in, per repo. `init` scaffolds `.devloop/CONFIG.md` with a `## Models` table, all seven tierable
+agents set to `inherit`. To activate, edit a value away from `inherit` and **commit the edit** — like
+`ROADMAP.md` and `CONSTITUTION.md` it's a tracked durable, and an uncommitted change never travels
+with the repo. Repos inited before this feature won't have the file; create it
+yourself from the scaffold in
+[`skills/init/references/CONFIG.md`](skills/init/references/CONFIG.md). Only the seven agent-dispatched
+stages (research, plan, implement, verify, doctor, review, learn) are tierable this way — inline stages
+(discuss, spec, ship, drive itself) always run at the session model — and the `CLAUDE_CODE_SUBAGENT_MODEL`
+env var, when set, outranks this config regardless of what the table says.
+
+The same file's `## Behavior` table holds opt-in pipeline toggles — turn off worktree isolation or
+the self-heal loop, drop its automatic re-plan, disable research spikes, retune doctor's
+CLAUDE.md-size advisory. Every
+toggle only makes the pipeline more conservative, never more autonomous; see
+[`docs/USAGE.md`](docs/USAGE.md) for the full list.
+
+## Kill switch
+An emergency brake, per machine. Arm it from a terminal:
+```
+mkdir -p .devloop/state && touch .devloop/state/kill
+```
+On PowerShell — or any shell — devloop's own helper does the same thing and creates the directory for
+you:
+```
+node /path/to/devloop/scripts/atomic-write.mjs --stamp .devloop/state/kill
+```
+While that file exists **every** tool call in this repo is denied, reads included — no exceptions. The
+hook's own deny message never names the file, so this is deliberately the only place the clear
+instruction lives: delete `.devloop/state/kill` to release the brake (cross-shell:
+`node /path/to/devloop/scripts/state-clear.mjs .devloop/state/kill`).
+`.devloop/state/` is gitignored, so the brake is local to your machine and never travels with the repo.
+After clearing, a plain re-drive resumes from markers as usual.
 
 ## License
 MIT

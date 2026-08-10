@@ -1,9 +1,9 @@
 {
-  "description": "devloop gates — TDD RED-skip gate + heal-scoped readonly path guard (self-heal safety).",
+  "description": "devloop gates — TDD RED-skip gate + heal-scoped readonly path guard (self-heal safety) + stage-scoped write guard (verify/review readonly, implement's specs freeze, ship's git-safety rules) + kill-switch emergency brake (denies every call while armed).",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -14,12 +14,34 @@
         ]
       },
       {
-        "matcher": "Edit|Write|Bash",
+        "matcher": "Edit|Write|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/heal-guard.mjs"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stage-guard.mjs"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/scripts/kill-switch.mjs"],
             "timeout": 10
           }
         ]
